@@ -7,6 +7,7 @@ metadata list indentation.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Final
 
 from edify_markdown.inline_fixes import find_inline_code_spans, split_wrapped_spans
@@ -28,12 +29,6 @@ def _should_skip_prefix_extraction(stripped: str) -> bool:
     return any(sym in stripped[:3] for sym in _TREE_CHARS)
 
 
-# Emoji and pictographic blocks, with the joiner and variation selector
-_EMOJI_CHARS: Final = (
-    "[\u200d\ufe0f\u231a-\u23ff\u2600-\u27bf\u2b00-\u2bff\U0001f000-\U0001faff]"
-)
-
-
 def _extract_prefix(line: str) -> str | None:
     """Extract non-markup prefix from line.
 
@@ -41,8 +36,9 @@ def _extract_prefix(line: str) -> str | None:
     prefix. Returns prefix string (e.g., "✅", "[TODO]", "NOTE:") if found.
 
     ONLY matches:
-    - Emoji and pictographic symbols; other punctuation there is prose or
-      markdown or shell syntax (`—`, `#`, `+`, `$`)
+    - Symbols of Unicode category So (emoji, pictographs, `©`), joined by ZWJ
+      or variation selectors; other punctuation there is prose or markdown or
+      shell syntax (`—`, `→`, `#`, `+`, `$`)
     - Bracketed text [like this]
     - Uppercase words ending with colon (NOTE:, WARNING:, TODO:)
     """
@@ -52,9 +48,9 @@ def _extract_prefix(line: str) -> str | None:
         return None
 
     # Try each pattern in order
-    emoji_match = re.match(rf"^({_EMOJI_CHARS}+)(\s|$)", stripped)
-    if emoji_match:
-        return emoji_match.group(1)
+    symbol_prefix = _symbol_prefix(stripped)
+    if symbol_prefix:
+        return symbol_prefix
 
     bracket_match = re.match(r"^(\[[^\]]+\])(\s|$)", stripped)
     if bracket_match:
@@ -65,6 +61,24 @@ def _extract_prefix(line: str) -> str | None:
         return colon_match.group(1)
 
     return None
+
+
+def _symbol_prefix(stripped: str) -> str | None:
+    """Return the leading run of So symbols when whitespace or the end follows."""
+    end = 0
+    while end < len(stripped) and (
+        unicodedata.category(stripped[end]) == "So" or stripped[end] in _JOINERS
+    ):
+        end += 1
+    if end == 0 or unicodedata.category(stripped[0]) != "So":
+        return None
+    if end < len(stripped) and not stripped[end].isspace():
+        return None
+    return stripped[:end]
+
+
+# ZWJ and the emoji and text variation selectors
+_JOINERS: Final = "\u200d\ufe0f\ufe0e"
 
 
 def _is_emoji_prefix(prefix: str) -> bool:

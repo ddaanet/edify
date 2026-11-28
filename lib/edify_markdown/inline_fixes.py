@@ -31,7 +31,8 @@ def find_inline_code_spans(line: str) -> list[tuple[int, int]]:
     DESIGN DECISION (2026-01-06):
     Spans delimited by 1-2 backticks are always protected. A span with 3+
     backtick delimiters is protected only when its content holds no backtick
-    (```inline```); otherwise it is IGNORED.
+    and no word character follows its closing run (```inline```, not
+    ```x```y); otherwise it is IGNORED.
 
     Rationale:
     - Single/double backtick spans like `code` and ``code`` are legitimate
