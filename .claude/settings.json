@@ -44,7 +44,10 @@
   "enabledPlugins": {},
   "sandbox": {
     "enabled": true,
-    "autoAllowBashIfSandboxed": true
+    "autoAllowBashIfSandboxed": true,
+    "filesystem": {
+      "denyWrite": ["/Users/david/code/edify/plugin-dev"]
+    }
   },
   "plansDirectory": "plans/claude/",
   "gitlore": {
