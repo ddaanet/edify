@@ -46,7 +46,7 @@
     "enabled": true,
     "autoAllowBashIfSandboxed": true,
     "filesystem": {
-      "denyWrite": ["/Users/david/code/edify/plugin-dev"]
+      "denyWrite": ["./plugin-dev"]
     }
   },
   "plansDirectory": "plans/claude/",
