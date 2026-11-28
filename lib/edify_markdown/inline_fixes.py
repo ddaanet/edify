@@ -6,8 +6,13 @@ in backticks.
 
 from __future__ import annotations
 
+import itertools
 import re
+from collections.abc import Iterator
 from re import Match
+from typing import Final
+
+from edify_markdown.parsing import parse_fence, quote_depth
 
 
 def fix_dunder_references(line: str) -> str:
@@ -49,6 +54,10 @@ def find_inline_code_spans(line: str) -> list[tuple[int, int]]:
     i = 0
 
     while i < len(line):
+        # A backslash-escaped backtick is literal, not a delimiter
+        if line[i] == "\\":
+            i += 2
+            continue
         if line[i] != "`":
             i += 1
             continue
@@ -66,34 +75,28 @@ def find_inline_code_spans(line: str) -> list[tuple[int, int]]:
             continue
 
         # Search for closing backtick string of EXACT same length
-        search_pos = i
-        found = False
-
-        while search_pos < len(line):
-            if line[search_pos] == "`":
-                # Count this backtick string
-                run_start = search_pos
-                while search_pos < len(line) and line[search_pos] == "`":
-                    search_pos += 1
-                run_len = search_pos - run_start
-
-                # Check if this matches our opening delimiter length
-                if run_len == delimiter_len:
-                    # Found matching closing delimiter
-                    spans.append((start_pos, search_pos))
-                    i = search_pos
-                    found = True
-                    break
-                # If not a match, continue searching from after this run
-            else:
-                search_pos += 1
-
-        # If no closing delimiter found, the opening backticks are literal text
-        # Skip the entire backtick string (CommonMark: backtick strings are atomic)
-        if not found:
-            i = start_pos + delimiter_len
+        close_end = _find_closing_delimiter(line, i, delimiter_len)
+        if close_end is not None:
+            spans.append((start_pos, close_end))
+            i = close_end
+        # Otherwise the opening backticks are literal text, and i is already
+        # past them (CommonMark: backtick strings are atomic)
 
     return spans
+
+
+def _find_closing_delimiter(line: str, pos: int, length: int) -> int | None:
+    """Return the end of the first backtick run of exactly length from pos."""
+    while pos < len(line):
+        if line[pos] != "`":
+            pos += 1
+            continue
+        run_start = pos
+        while pos < len(line) and line[pos] == "`":
+            pos += 1
+        if pos - run_start == length:
+            return pos
+    return None
 
 
 def _escape_triple_backticks_in_line(line: str) -> str:
@@ -126,19 +129,18 @@ def escape_inline_backticks(lines: list[str]) -> list[str]:
     Wraps ```language and ``` with double backticks (`` ``` ``) to prevent
     them from being interpreted as code fence markers by markdown parsers.
 
-    - Skips lines that start with ``` (real code fences)
+    - Skips fence lines (backtick or tilde, also inside block quotes)
     - Skips content inside code blocks
-    - Protects content inside inline code spans (`` `...` `` and ``` ``...`` ```)
+    - Protects content inside inline code spans (`` `...` `` and ``` ``...`` ```),
+      including spans wrapped across lines
     - Idempotent: won't re-escape already escaped backticks
     """
     result = []
     in_code_block = False
 
-    for line in lines:
-        stripped = line.strip()
-
+    for line, pieces in zip(lines, split_wrapped_spans(lines), strict=True):
         # Track code block state
-        if stripped.startswith("```"):
+        if parse_fence(line):
             in_code_block = not in_code_block
             result.append(line)
             continue
@@ -148,31 +150,91 @@ def escape_inline_backticks(lines: list[str]) -> list[str]:
             result.append(line)
             continue
 
-        # Find all inline code spans to protect
-        spans = find_inline_code_spans(line)
-
-        if not spans:
-            result.append(_escape_triple_backticks_in_line(line))
-        else:
-            # Process only text outside protected spans
-            escaped_parts = []
-            pos = 0
-
-            for start, end in spans:
-                # Process gap before this span
-                if pos < start:
-                    gap = line[pos:start]
-                    escaped_parts.append(_escape_triple_backticks_in_line(gap))
-
-                # Add protected span unchanged
-                escaped_parts.append(line[start:end])
-                pos = end
-
-            # Process remaining text after last span
-            if pos < len(line):
-                gap = line[pos:]
-                escaped_parts.append(_escape_triple_backticks_in_line(gap))
-
-            result.append("".join(escaped_parts))
+        result.append(
+            "".join(
+                text if wrapped else _escape_outside_spans(text)
+                for text, wrapped in pieces
+            )
+        )
 
     return result
+
+
+def _escape_outside_spans(text: str) -> str:
+    """Escape triple backticks in text, leaving its inline code spans intact."""
+    escaped_parts = []
+    pos = 0
+    for start, end in find_inline_code_spans(text):
+        if pos < start:
+            escaped_parts.append(_escape_triple_backticks_in_line(text[pos:start]))
+        escaped_parts.append(text[start:end])
+        pos = end
+    if pos < len(text):
+        escaped_parts.append(_escape_triple_backticks_in_line(text[pos:]))
+    return "".join(escaped_parts)
+
+
+def split_wrapped_spans(lines: list[str]) -> list[list[tuple[str, bool]]]:
+    """Cut each line where a code span wrapped across lines starts or ends.
+
+    Returns, per line, its pieces in order, each flagged True when it lies
+    inside a span that crosses a line break. Spans pair within a paragraph,
+    which ends at a blank line, a fence, or a line opening another block.
+    """
+    pieces: list[list[tuple[str, bool]]] = []
+    for paragraph in _paragraphs(lines):
+        text = "".join(paragraph)
+        wrapped = [
+            (start, end)
+            for start, end in find_inline_code_spans(text)
+            if "\n" in text[start:end]
+        ]
+        offset = 0
+        for line in paragraph:
+            end_of_line = offset + len(line)
+            inner = {p for span in wrapped for p in span if offset < p < end_of_line}
+            cuts = sorted({offset, end_of_line, *inner})
+            pieces.append(
+                [
+                    (text[a:b], any(s <= a < e for s, e in wrapped))
+                    for a, b in itertools.pairwise(cuts)
+                ]
+            )
+            offset = end_of_line
+    return pieces
+
+
+def _paragraphs(lines: list[str]) -> Iterator[list[str]]:
+    """Group lines into runs a code span may wrap across."""
+    group: list[str] = []
+    for line in lines:
+        if group and _breaks_paragraph(group[-1], line):
+            yield group
+            group = []
+        group.append(line)
+    if group:
+        yield group
+
+
+def _breaks_paragraph(previous: str, line: str) -> bool:
+    """Tell whether line starts a new run after previous."""
+    if quote_depth(previous) != quote_depth(line):
+        return True
+    if parse_fence(previous) or parse_fence(line):
+        return True
+    previous_content, content = (
+        _QUOTE_PREFIX.sub("", previous),
+        _QUOTE_PREFIX.sub("", line),
+    )
+    if not previous_content.strip() or not content.strip():
+        return True
+    return bool(
+        _SINGLE_LINE_BLOCK.match(previous_content) or _BLOCK_START.match(content)
+    )
+
+
+# List item, heading or table row: each opens a block of its own
+_BLOCK_START: Final = re.compile(r"\s*(?:[-*+]|\d+[.)])\s|\s*#{1,6}(?:\s|$)|\s*\|")
+# Heading or table row: a following line cannot continue it
+_SINGLE_LINE_BLOCK: Final = re.compile(r"\s*#{1,6}(?:\s|$)|\s*\|")
+_QUOTE_PREFIX: Final = re.compile(r"^(?:[ \t]*>)*")

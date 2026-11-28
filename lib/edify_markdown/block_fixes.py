@@ -5,6 +5,8 @@ Handles nesting of markdown blocks containing inner fence markers.
 
 from __future__ import annotations
 
+from edify_markdown.parsing import find_fenced_block_end, parse_fence
+
 
 def _has_inner_fence_in_block(
     lines: list[str], block_start: int, block_end: int
@@ -70,6 +72,13 @@ def fix_markdown_code_blocks(lines: list[str]) -> list[str]:
     while i < len(lines):
         line = lines[i]
         stripped = line.strip()
+
+        # A tilde block's content is literal, inner backtick fences included
+        fence = parse_fence(line)
+        if fence and fence.char == "~":
+            block, i = find_fenced_block_end(lines, i, fence)
+            result.extend(block)
+            continue
 
         if stripped.startswith("```") and len(stripped) > 3:
             language = stripped[3:]

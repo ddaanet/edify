@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import NamedTuple
 
 
 def _try_parse_yaml_prolog(
@@ -62,64 +63,16 @@ def _try_parse_yaml_prolog(
     return None, start_idx
 
 
-def _extract_fence_info(line: str) -> tuple[int, str | None]:
-    """Extract backtick count and language from fence line."""
-    backtick_count = 0
-    for char in line:
-        if char == "`":
-            backtick_count += 1
-        else:
-            break
-    language = line[backtick_count:].strip() or None
-    return backtick_count, language
-
-
-def _find_fenced_block_end(
-    lines: list[str], start_idx: int, backtick_count: int
-) -> tuple[list[str], int, list[tuple[int, str | None]]]:
-    """Find end of fenced block, tracking nesting.
-
-    Returns:
-        (block_lines, end_index, fence_stack_at_exit)
-    """
-    fence_lines = [lines[start_idx]]
-    i = start_idx + 1
-    _, language = _extract_fence_info(lines[start_idx])
-    fence_stack: list[tuple[int, str | None]] = [(backtick_count, language)]
-
-    while i < len(lines) and fence_stack:
-        current_stripped = lines[i].strip()
-        fence_lines.append(lines[i])
-
-        if current_stripped.startswith("```"):
-            backtick_in_line, _ = _extract_fence_info(current_stripped)
-            language_in_line = current_stripped[backtick_in_line:].strip() or None
-
-            if backtick_in_line == backtick_count:
-                if language_in_line:
-                    fence_stack.append((backtick_in_line, language_in_line))
-                else:
-                    fence_stack.pop()
-                    if not fence_stack:
-                        i += 1
-                        break
-        i += 1
-
-    return fence_lines, i, fence_stack
-
-
-def _parse_fenced_block(lines: list[str], start_idx: int) -> tuple[list[Segment], int]:
+def _parse_fenced_block(
+    lines: list[str], start_idx: int, opener: Fence
+) -> tuple[list[Segment], int]:
     """Parse fenced code block starting at index.
 
     Returns:
         (segments, new_index)
     """
-    stripped = lines[start_idx].strip()
-    backtick_count, language = _extract_fence_info(stripped)
-
-    fence_lines, end_idx, _fence_stack = _find_fenced_block_end(
-        lines, start_idx, backtick_count
-    )
+    language = opener.info
+    fence_lines, end_idx = find_fenced_block_end(lines, start_idx, opener)
 
     # Markdown blocks are processable, others are protected
     processable = language == "markdown"
@@ -175,7 +128,7 @@ def _collect_plain_text(lines: list[str], start_idx: int) -> tuple[list[str], in
     i = start_idx
     while i < len(lines):
         stripped = lines[i].strip()
-        if text_lines and stripped.startswith("```"):
+        if text_lines and parse_fence(lines[i]):
             break
         if (
             text_lines
@@ -262,8 +215,9 @@ def parse_segments(lines: list[str]) -> list[Segment]:
                 continue
 
         # Try to parse fenced block
-        if stripped.startswith("```"):
-            new_segments, next_idx = _parse_fenced_block(lines, i)
+        fence = parse_fence(line)
+        if fence:
+            new_segments, next_idx = _parse_fenced_block(lines, i, fence)
             segments.extend(new_segments)
             i = next_idx
             continue
@@ -284,9 +238,54 @@ def parse_segments(lines: list[str]) -> list[Segment]:
     return segments
 
 
-def fix_dunder_references(line: str) -> str:
-    """Wrap __name__.py in backticks within headings."""
-    if line.startswith("#"):
-        # Negative lookbehind/lookahead to avoid double-wrapping
-        line = re.sub(r"(?<!`)(__[A-Za-z0-9_]+__(\.py)?)(?!`)", r"`\1`", line)
-    return line
+def parse_fence(line: str) -> Fence | None:
+    """Read a fence line (backtick or tilde), seen through any `>` prefixes."""
+    match = re.match(r"^((?:[ \t]*>)*)[ \t]*(`{3,}|~{3,})(.*)$", line.rstrip("\n"))
+    if not match:
+        return None
+    prefix, marker, info = match.groups()
+    return Fence(prefix.count(">"), marker[0], len(marker), info.strip() or None)
+
+
+def find_fenced_block_end(
+    lines: list[str], start_idx: int, opener: Fence
+) -> tuple[list[str], int]:
+    """Collect a fenced block from its opener, tracking same-marker nesting.
+
+    A fence of the opener's marker with an info string opens a nested block,
+    a bare one closes. A block opened inside a block quote ends where the
+    quote does, closed or not.
+
+    Returns:
+        (block_lines, end_index)
+    """
+    fence_lines = [lines[start_idx]]
+    depth = 1
+    i = start_idx + 1
+    while i < len(lines):
+        line = lines[i]
+        if quote_depth(line) < opener.quote_depth:
+            break
+        fence_lines.append(line)
+        i += 1
+        fence = parse_fence(line)
+        if fence and fence[:3] == opener[:3]:
+            depth += 1 if fence.info else -1
+            if depth == 0:
+                break
+    return fence_lines, i
+
+
+def quote_depth(line: str) -> int:
+    """Count the block-quote markers that prefix a line."""
+    match = re.match(r"(?:[ \t]*>)*", line)
+    return match.group().count(">") if match else 0
+
+
+class Fence(NamedTuple):
+    """A fence line: block-quote depth, marker character and length, info."""
+
+    quote_depth: int
+    char: str
+    length: int
+    info: str | None

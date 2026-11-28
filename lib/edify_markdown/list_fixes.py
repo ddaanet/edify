@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from typing import Final
 
+from edify_markdown.inline_fixes import split_wrapped_spans
+
 # Characters that indicate tree diagrams
 _TREE_CHARS: Final = ["├", "└", "│"]
 
@@ -33,7 +35,8 @@ def _extract_prefix(line: str) -> str | None:
     prefix. Returns prefix string (e.g., "✅", "[TODO]", "NOTE:") if found.
 
     ONLY matches:
-    - Emoji-like symbols (non-alphanumeric at start)
+    - Emoji-like symbols (non-ASCII, non-alphanumeric at start); ASCII
+      punctuation there is markdown or shell syntax (`#`, `+`, `$`)
     - Bracketed text [like this]
     - Uppercase words ending with colon (NOTE:, WARNING:, TODO:)
     """
@@ -43,7 +46,7 @@ def _extract_prefix(line: str) -> str | None:
         return None
 
     # Try each pattern in order
-    emoji_match = re.match(r"^([^\w\s\[\(\{\-\*\|>`]+)(\s|$)", stripped)
+    emoji_match = re.match(r"^([^\x00-\x7f\w\s]+)(\s|$)", stripped)
     if emoji_match:
         return emoji_match.group(1)
 
@@ -295,24 +298,29 @@ def fix_backtick_spaces(lines: list[str]) -> list[str]:
     Skips escaped backticks (`` `` ``) to avoid processing them twice.
     """
     result = []
-    for line in lines:
+    for line, pieces in zip(lines, split_wrapped_spans(lines), strict=True):
         # Skip if line contains escaped backticks - don't process twice
         if "`` " in line or " ``" in line:
             result.append(line)
             continue
 
-        # Find all backtick pairs and check for leading/trailing spaces
-        def replace_backticks(match: re.Match[str]) -> str:
-            content = match.group(1)
-            # Check if content has leading or trailing space
-            if content and (content[0] == " " or content[-1] == " "):
-                return f'`"{content}"`'
-            return f"`{content}`"
-
-        # Match backtick pairs with content inside
-        modified = re.sub(r"`([^`]*)`", replace_backticks, line)
-        result.append(modified)
+        # Match backtick pairs with content inside; spans wrapped across
+        # lines are left alone
+        result.append(
+            "".join(
+                text if wrapped else re.sub(r"`([^`]*)`", _quote_spaced_content, text)
+                for text, wrapped in pieces
+            )
+        )
     return result
+
+
+def _quote_spaced_content(match: re.Match[str]) -> str:
+    """Quote a code span's content when it has a leading or trailing space."""
+    content = match.group(1)
+    if content and (content[0] == " " or content[-1] == " "):
+        return f'`"{content}"`'
+    return f"`{content}`"
 
 
 def fix_metadata_list_indentation(lines: list[str]) -> list[str]:

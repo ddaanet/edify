@@ -2,7 +2,7 @@
 >
 > It has multiple paragraphs.
 >
-> `` ```python ``
+> ```python
 > # Code in quote
 > print("hello")
-> `` ``` ``
+> ```
