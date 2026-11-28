@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Final
 
-from edify_markdown.inline_fixes import split_wrapped_spans
+from edify_markdown.inline_fixes import find_inline_code_spans, split_wrapped_spans
 
 # Characters that indicate tree diagrams
 _TREE_CHARS: Final = ["├", "└", "│"]
@@ -28,6 +28,12 @@ def _should_skip_prefix_extraction(stripped: str) -> bool:
     return any(sym in stripped[:3] for sym in _TREE_CHARS)
 
 
+# Emoji and pictographic blocks, with the joiner and variation selector
+_EMOJI_CHARS: Final = (
+    "[\u200d\ufe0f\u231a-\u23ff\u2600-\u27bf\u2b00-\u2bff\U0001f000-\U0001faff]"
+)
+
+
 def _extract_prefix(line: str) -> str | None:
     """Extract non-markup prefix from line.
 
@@ -35,8 +41,8 @@ def _extract_prefix(line: str) -> str | None:
     prefix. Returns prefix string (e.g., "✅", "[TODO]", "NOTE:") if found.
 
     ONLY matches:
-    - Emoji-like symbols (non-ASCII, non-alphanumeric at start); ASCII
-      punctuation there is markdown or shell syntax (`#`, `+`, `$`)
+    - Emoji and pictographic symbols; other punctuation there is prose or
+      markdown or shell syntax (`—`, `#`, `+`, `$`)
     - Bracketed text [like this]
     - Uppercase words ending with colon (NOTE:, WARNING:, TODO:)
     """
@@ -46,7 +52,7 @@ def _extract_prefix(line: str) -> str | None:
         return None
 
     # Try each pattern in order
-    emoji_match = re.match(r"^([^\x00-\x7f\w\s]+)(\s|$)", stripped)
+    emoji_match = re.match(rf"^({_EMOJI_CHARS}+)(\s|$)", stripped)
     if emoji_match:
         return emoji_match.group(1)
 
@@ -307,20 +313,29 @@ def fix_backtick_spaces(lines: list[str]) -> list[str]:
         # Match backtick pairs with content inside; spans wrapped across
         # lines are left alone
         result.append(
-            "".join(
-                text if wrapped else re.sub(r"`([^`]*)`", _quote_spaced_content, text)
-                for text, wrapped in pieces
-            )
+            "".join(text if wrapped else _quote_spans(text) for text, wrapped in pieces)
         )
     return result
 
 
-def _quote_spaced_content(match: re.Match[str]) -> str:
-    """Quote a code span's content when it has a leading or trailing space."""
-    content = match.group(1)
-    if content and (content[0] == " " or content[-1] == " "):
-        return f'`"{content}"`'
-    return f"`{content}`"
+def _quote_spans(text: str) -> str:
+    """Quote the content of each single-backtick span in text."""
+    parts = []
+    pos = 0
+    for start, end in find_inline_code_spans(text):
+        parts.append(text[pos:start])
+        span = text[start:end]
+        content = span[1:-1]
+        if (
+            not span.startswith("``")
+            and content
+            and (content[0] == " " or content[-1] == " ")
+        ):
+            span = f'`"{content}"`'
+        parts.append(span)
+        pos = end
+    parts.append(text[pos:])
+    return "".join(parts)
 
 
 def fix_metadata_list_indentation(lines: list[str]) -> list[str]:

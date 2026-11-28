@@ -55,7 +55,7 @@
 
 **Delimiter normalization (shortest delimiter when no inner backticks):**
 - May normalize: ``no backticks`` → `no backticks`
-- May normalize: `` ```also `` no backticks`` ``` `` → `also no backticks`
+- May normalize: ```also no backticks``` → `also no backticks`
 - Normalization is a feature, not a bug
 
 **Adjacent code spans:**

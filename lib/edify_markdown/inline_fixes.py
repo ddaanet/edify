@@ -29,8 +29,9 @@ def find_inline_code_spans(line: str) -> list[tuple[int, int]]:
     Returns list of (start, end) tuples marking protected regions.
 
     DESIGN DECISION (2026-01-06):
-    Only protects spans delimited by 1-2 backticks (typical inline code).
-    Spans with 3+ backtick delimiters are intentionally IGNORED.
+    Spans delimited by 1-2 backticks are always protected. A span with 3+
+    backtick delimiters is protected only when its content holds no backtick
+    (```inline```); otherwise it is IGNORED.
 
     Rationale:
     - Single/double backtick spans like `code` and ``code`` are legitimate
@@ -38,9 +39,9 @@ def find_inline_code_spans(line: str) -> list[tuple[int, int]]:
     - Triple+ backtick sequences like ```python are fence markers that should
       be escaped by escape_inline_backticks() to prevent them from being
       interpreted as block delimiters
-    - While ```...``` is technically valid CommonMark inline code, in practice
-      these sequences are almost always intended as fence markers in markdown
-      about markdown, so we treat them as escapable rather than protected
+    - A ```...``` span whose content holds backticks is almost always
+      fence markers in markdown about markdown, so it stays escapable; one
+      with plain content is valid inline code and passes through unchanged
 
     CommonMark inline code span rules:
     - A backtick string is a run of one or more backtick characters
@@ -68,21 +69,29 @@ def find_inline_code_spans(line: str) -> list[tuple[int, int]]:
             i += 1
         delimiter_len = i - start_pos
 
-        # Only protect spans with 1-2 backtick delimiters
-        # (3+ backticks are likely fence markers, not inline code)
-        if delimiter_len > 2:
-            # Skip this backtick string and continue
-            continue
-
         # Search for closing backtick string of EXACT same length
         close_end = _find_closing_delimiter(line, i, delimiter_len)
-        if close_end is not None:
+        if close_end is not None and (
+            delimiter_len <= 2 or _is_plain_long_span(line, i, close_end, delimiter_len)
+        ):
             spans.append((start_pos, close_end))
             i = close_end
         # Otherwise the opening backticks are literal text, and i is already
         # past them (CommonMark: backtick strings are atomic)
 
     return spans
+
+
+def _is_plain_long_span(
+    line: str, content_start: int, close_end: int, delimiter_len: int
+) -> bool:
+    """Tell a 3+ backtick inline span from two fence markers in prose.
+
+    A span has no backtick in its content and no word character right after
+    its closing run (```python and ```javascript are two markers).
+    """
+    content = line[content_start : close_end - delimiter_len]
+    return "`" not in content and not line[close_end : close_end + 1].isalnum()
 
 
 def _find_closing_delimiter(line: str, pos: int, length: int) -> int | None:
