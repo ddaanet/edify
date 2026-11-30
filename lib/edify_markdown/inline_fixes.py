@@ -6,7 +6,6 @@ in backticks.
 
 from __future__ import annotations
 
-import itertools
 import re
 from collections.abc import Callable, Iterator
 from re import Match
@@ -88,11 +87,17 @@ def _is_plain_long_span(
 ) -> bool:
     """Tell a 3+ backtick inline span from two fence markers in prose.
 
-    A span has no backtick in its content and no word character right after
-    its closing run (```python and ```javascript are two markers).
+    A span's content holds no backtick and touches both runs, with no
+    whitespace inside either, and no word character follows its closing run.
+    ```python and ```javascript, or ```python and close with ```, are two
+    markers; ```inline``` is a span.
     """
     content = line[content_start : close_end - delimiter_len]
-    return "`" not in content and not line[close_end : close_end + 1].isalnum()
+    return (
+        "`" not in content
+        and content == content.strip()
+        and not line[close_end : close_end + 1].isalnum()
+    )
 
 
 def _find_closing_delimiter(line: str, pos: int, length: int) -> int | None:
@@ -117,15 +122,19 @@ def _escape_triple_backticks_in_line(line: str) -> str:
     Handles partial already-escaped patterns at boundaries:
     - `` `{3,}\w* `` - complete already-escaped pattern
     - ^\s*`{3,}\w* `` - tail end of already-escaped pattern after whitespace
+
+    A backslash-escaped backtick is literal, as find_inline_code_spans reads
+    it, so it never counts toward a run: \```python is left as written.
     """
     # Pattern matches:
-    # 1. `` (`{3,}\w*) `` - complete already-escaped (keep as-is)
-    # 2. ^\s*(`{3,}\w*) `` - tail of already-escaped after whitespace (keep as-is)
-    # 3. (`{3,})(\w*) - unescaped (wrap it)
-    pattern = r"`` (`{3,}\w*) ``|^\s*(`{3,}\w*) ``|(`{3,})(\w*)"
+    # 1. \\. - backslash escape (keep as-is)
+    # 2. `` (`{3,}\w*) `` - complete already-escaped (keep as-is)
+    # 3. ^\s*(`{3,}\w*) `` - tail of already-escaped after whitespace (keep as-is)
+    # 4. (`{3,})(\w*) - unescaped (wrap it)
+    pattern = r"\\.|`` (`{3,}\w*) ``|^\s*(`{3,}\w*) ``|(`{3,})(\w*)"
 
     def replacer(m: Match[str]) -> str:
-        if m.group(1) or m.group(2):  # Already escaped (complete or tail)
+        if not m.group(3):  # Backslash escape or already escaped
             return m.group(0)
         # Unescaped - wrap it
         return f"`` {m.group(3)}{m.group(4)} ``"
@@ -148,8 +157,7 @@ def escape_inline_backticks(lines: list[str]) -> list[str]:
     fence_state = iter_fence_state(lines)
     escaped = map_outside_wrapped(lines, _escape_outside_spans)
     return [
-        line if fenced else new
-        for (line, fenced), new in zip(fence_state, escaped, strict=True)
+        line if fenced else new for (line, fenced), new in zip(fence_state, escaped)
     ]
 
 
@@ -191,7 +199,8 @@ def split_wrapped_spans(lines: list[str]) -> list[list[tuple[str, bool]]]:
 
     Returns, per line, its pieces in order, each flagged True when it lies
     inside a span that crosses a line break. Spans pair within a paragraph,
-    which ends at a blank line, a fence, or a line opening another block.
+    which ends at a blank line, a fence, or a line that interrupts it under
+    CommonMark rules.
     """
     pieces: list[list[tuple[str, bool]]] = []
     for paragraph in _paragraphs(lines):
@@ -212,7 +221,7 @@ def split_wrapped_spans(lines: list[str]) -> list[list[tuple[str, bool]]]:
             pieces.append(
                 [
                     (text[a:b], any(s <= a < e for s, e in wrapped))
-                    for a, b in itertools.pairwise(cuts)
+                    for a, b in zip(cuts, cuts[1:])
                 ]
             )
             offset = end_of_line
@@ -223,7 +232,7 @@ def _paragraphs(lines: list[str]) -> Iterator[list[str]]:
     """Group lines into runs a code span may wrap across."""
     group: list[str] = []
     for line in lines:
-        if group and _breaks_paragraph(group[-1], line):
+        if group and _breaks_paragraph(group, line):
             yield group
             group = []
         group.append(line)
@@ -231,24 +240,48 @@ def _paragraphs(lines: list[str]) -> Iterator[list[str]]:
         yield group
 
 
-def _breaks_paragraph(previous: str, line: str) -> bool:
-    """Tell whether line starts a new run after previous."""
-    previous_depth, previous_content = strip_quote(previous)
+def _breaks_paragraph(group: list[str], line: str) -> bool:
+    """Tell whether line starts a new run after the lines of group.
+
+    An unquoted or less-quoted line after quoted paragraph text is a lazy
+    continuation of it. An ordered item interrupts a paragraph only when
+    numbered 1, unless the run opened with a list item.
+    """
+    previous_depth, previous_content = strip_quote(group[-1])
     depth, content = strip_quote(line)
-    if previous_depth != depth:
-        return True
-    if parse_fence(previous) or parse_fence(line):
+    if parse_fence(group[-1]) or parse_fence(line):
         return True
     if not previous_content.strip() or not content.strip():
         return True
-    return bool(
-        _SINGLE_LINE_BLOCK.match(previous_content) or _BLOCK_START.match(content)
-    )
+    if _SINGLE_LINE_BLOCK.match(previous_content) or _INTERRUPTER.match(content):
+        return True
+    if _ORDERED_ITEM.match(content) and _LIST_ITEM.match(strip_quote(group[0])[1]):
+        return True
+    return depth > previous_depth
 
 
-# Heading or table row: a following line cannot continue it
-_SINGLE_LINE_BLOCK: Final = re.compile(r"\s*#{1,6}(?:\s|$)|\s*\|")
-# List item, heading or table row: each opens a block of its own
-_BLOCK_START: Final = re.compile(
-    rf"\s*(?:[-*+]|\d+[.)])\s|{_SINGLE_LINE_BLOCK.pattern}"
+# Heading, table row, setext underline or thematic break: a following line
+# cannot continue it
+_SINGLE_LINE_BLOCK: Final = re.compile(
+    r"\s*(?:#{1,6}(?:\s|$)|\||(?:=+|-+|(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})\s*$)"
 )
+_HTML_BLOCK_NAMES: Final = (
+    "address|article|aside|base|basefont|blockquote|body|caption|center|col"
+    "|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure"
+    "|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li"
+    "|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search"
+    "|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul"
+)
+# HTML block start of CommonMark types 1-6, the ones that interrupt a paragraph
+_HTML_BLOCK_START: Final = (
+    r"\s{0,3}<(?:(?:script|pre|style|textarea)(?:\s|>|$)|!--|\?|![A-Za-z]"
+    rf"|!\[CDATA\[|/?(?:{_HTML_BLOCK_NAMES})(?:\s|/?>|$))"
+)
+# Bullet item, ordered item numbered 1, HTML block, or a single-line block:
+# each interrupts a paragraph
+_INTERRUPTER: Final = re.compile(
+    rf"\s*(?:[-*+]|1[.)])\s|{_HTML_BLOCK_START}|{_SINGLE_LINE_BLOCK.pattern}",
+    re.IGNORECASE,
+)
+_ORDERED_ITEM: Final = re.compile(r"\s*\d+[.)]\s")
+_LIST_ITEM: Final = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")

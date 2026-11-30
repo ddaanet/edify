@@ -383,3 +383,74 @@ def test_integration_bare_fence_protection() -> None:
     # Bare fence content should NOT be converted to list items
     assert result[3] == "✅ Task 1\n"
     assert result[4] == "✅ Task 2\n"
+
+
+def test_escape_inline_backticks_escapes_marker_pair_in_prose() -> None:
+    """Two fence markers in a sentence are escaped, not read as one span."""
+    lines = ["Open with ```python and close with ``` to end\n"]
+    assert escape_inline_backticks(lines) == [
+        "Open with `` ```python `` and close with `` ``` `` to end\n"
+    ]
+
+
+def test_escape_inline_backticks_escapes_space_padded_marker_pair() -> None:
+    """Markers standing as words either side of a phrase are both escaped."""
+    lines = ["between ``` and ``` here\n"]
+    assert escape_inline_backticks(lines) == ["between `` ``` `` and `` ``` `` here\n"]
+
+
+def test_escape_inline_backticks_keeps_tight_triple_span() -> None:
+    """A ```...``` span hugging plain content stays an inline span."""
+    lines = ["Use ```inline``` text and ```two words``` here.\n"]
+    assert escape_inline_backticks(lines) == lines
+
+
+def test_process_lines_leaves_escaped_backtick_before_marker() -> None:
+    r"""A \` opening a backtick run is literal and is not part of a marker."""
+    first = process_lines(["Use \\``` and ``` here.\n"])
+    assert first == ["Use \\``` and `` ``` `` here.\n"]
+    assert process_lines(first) == first
+
+
+def test_process_lines_leaves_escaped_language_markers() -> None:
+    r"""\```python and \``` are already escaped by their backslash."""
+    lines = ["Wrap code in \\```python and \\``` lines.\n"]
+    first = process_lines(lines)
+    assert first == lines
+    assert process_lines(first) == first
+
+
+def test_process_lines_setext_underline_ends_span_paragraph() -> None:
+    """A setext underline closes the heading, so no span wraps across it."""
+    lines = ["Title `tick\n", "=====\n", "Body ` x` text\n"]
+    assert process_lines(lines) == ["Title `tick\n", "=====\n", 'Body `" x"` text\n']
+
+
+def test_process_lines_thematic_break_ends_span_paragraph() -> None:
+    """A thematic break closes the paragraph before it."""
+    lines = ["Title `tick\n", "___\n", "Body ` x` text\n"]
+    assert process_lines(lines)[2] == 'Body `" x"` text\n'
+
+
+def test_process_lines_html_block_ends_span_paragraph() -> None:
+    """An HTML block start interrupts a paragraph."""
+    lines = ["Text `tick\n", "<div>\n", "Body ` x` text\n"]
+    assert process_lines(lines)[2] == 'Body `" x"` text\n'
+
+
+def test_process_lines_lazy_quote_continuation_keeps_span() -> None:
+    """An unquoted line after a quoted paragraph line continues that paragraph."""
+    lines = ["> Use ``foo\n", "bar ``` baz`` here.\n"]
+    assert process_lines(lines) == lines
+
+
+def test_process_lines_ordered_item_not_at_one_continues_paragraph() -> None:
+    """Only an ordered item numbered 1 interrupts a paragraph."""
+    lines = ["Use ``foo\n", "2) bar ``` baz`` here.\n"]
+    assert process_lines(lines) == lines
+
+
+def test_process_lines_ordered_items_of_one_list_stay_apart() -> None:
+    """A later item of a list that opened the run still starts a new run."""
+    lines = ["1. Use `tick\n", "2. Body ` x` text\n"]
+    assert process_lines(lines)[1] == '2. Body `" x"` text\n'
