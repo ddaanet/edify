@@ -1,3 +1,10 @@
 ## Current task
 
-Close-out of the 2026-11-28 pending list: the markdown fixer, the sandbox hook deny on plugin-dev/, the stale memory facts, the index audit and the claude-plugins README brief are all done and reviewed. Two follow-ups remain. First action: split memory/strategic-pivot.md (7.1KB) and memory/line-caps.md (4.2KB) under the 4KB recall limit through gitlore:memory-writing, one fact per file, index lines in memory/MEMORY.md, then commit through gitlore:commit with an approved summary.
+Releasing edify's markdown fixer and plugin-dev sandbox deny work from `dev` as
+a patch. The /edify:release cascade is complete through step 5: simplify (Sonnet
+and Opus rounds compared), the Fable, Codex astra, plugin-validator and
+skill-reviewer reviews, and four medium fix rounds; my human partner chose to
+ship with the deep-fence pairing gaps recorded in TODO.md. Preflight passed
+apart from the untracked `inbox/` briefs and `brief-gitmoji-commit-prefix.md`,
+which the release recipe ignores. First action: run `just release patch` alone,
+unsandboxed.

@@ -260,7 +260,8 @@ class FenceOpeners:
     indented up to three spaces opens a block as CommonMark says. One indented
     deeper, or by a tab, opens a block only when a closing fence with the very
     same indentation follows, before the opener's block quote ends and before
-    any fence line indented up to three spaces: an unpaired indented
+    any fence line indented up to three spaces, `>` markers included (a
+    `    > ```` line is the block's content, not a barrier): an unpaired indented
     `~~~~~~^^^` traceback line stays text, and so does a stray indented fence
     whose only match lies inside a later block, while a fence pair in a nested
     list item stays protected.
@@ -276,18 +277,23 @@ class FenceOpeners:
         self._next_shallow = [len(lines)] * len(lines)
         for i in reversed(range(len(lines) - 1)):
             after = self._fences[i + 1]
-            shallow = after is not None and not after.indent
-            self._next_shallow[i] = i + 1 if shallow else self._next_shallow[i + 1]
+            barrier = (
+                after is not None
+                and not after.indent
+                and _SHALLOW_INDENT.fullmatch(_leading(lines[i + 1])) is not None
+            )
+            self._next_shallow[i] = i + 1 if barrier else self._next_shallow[i + 1]
         # Bare indented fences by (quote depth, indent, char), in line order
-        positions: dict[tuple[int, str, str], list[int]] = {}
+        found: dict[tuple[int, str, str], list[int]] = {}
+        lengths: dict[tuple[int, str, str], list[int]] = {}
         for i, fence in enumerate(self._fences):
             if fence and fence.indent and fence.info is None:
                 key = (fence.quote_depth, fence.indent, fence.char)
-                positions.setdefault(key, []).append(i)
+                found.setdefault(key, []).append(i)
+                lengths.setdefault(key, []).append(fence.length)
         self._closers = {
-            key: (found, lengths, _next_index_above(lengths))
-            for key, found in positions.items()
-            for lengths in [[self._fences[i].length for i in found]]  # type: ignore[union-attr]
+            key: (found[key], lengths[key], _next_index_above(lengths[key]))
+            for key in found
         }
 
     def at(self, i: int) -> Fence | None:
@@ -299,10 +305,15 @@ class FenceOpeners:
         found, lengths, longer = self._closers.get(key, ([], [], []))
         p = bisect_right(found, i)
         # Closers between p and longer[p] are no longer than p's: skip them all
-        while p < len(found) and lengths[p] < opener.length:
-            p = longer[p]
         bound = min(self._quote_ends[i], self._next_shallow[i])
+        while p < len(found) and found[p] < bound and lengths[p] < opener.length:
+            p = longer[p]
         return opener if p < len(found) and found[p] < bound else None
+
+
+def _leading(line: str) -> str:
+    """Return the spaces and tabs a line starts with, before any `>` marker."""
+    return line[: len(line) - len(line.lstrip(" \t"))]
 
 
 def _next_index_below(values: list[int]) -> list[int]:

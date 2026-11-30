@@ -196,3 +196,16 @@ def test_indented_fence_does_not_pair_inside_a_later_block() -> None:
         "- ✅ b\n",
     ]
     assert process_lines(lines) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "1. Example:\n\n    ~~~\n    > ```\n    ✅ one\n    ✅ two\n    ~~~\n",
+        "1. Example:\n\n    ```\n    > ~~~python\n    ✅ one\n    ✅ two\n    ```\n",
+    ],
+)
+def test_quoted_fence_indented_four_does_not_end_indented_block(text: str) -> None:
+    """A `>` fence line indented four spaces is no barrier: it is block content."""
+    lines = text.splitlines(keepends=True)
+    assert process_lines(lines) == lines
