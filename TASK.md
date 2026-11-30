@@ -1,0 +1,3 @@
+## Current task
+
+Close-out of the 2026-11-28 pending list: the markdown fixer, the sandbox hook deny on plugin-dev/, the stale memory facts, the index audit and the claude-plugins README brief are all done and reviewed. Two follow-ups remain. First action: split memory/strategic-pivot.md (7.1KB) and memory/line-caps.md (4.2KB) under the 4KB recall limit through gitlore:memory-writing, one fact per file, index lines in memory/MEMORY.md, then commit through gitlore:commit with an approved summary.

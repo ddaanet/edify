@@ -1,10 +1,10 @@
 # Symbol Prefixes
 
-- ▶ step one
-- ▶ step two
+▶ step one
+▶ step two
 
-- © notice one
-- © notice two
+© notice one
+© notice two
 
 - ⚠️ careful one
 - ⚠️ careful two
@@ -14,3 +14,18 @@
 
 “quote one
 “quote two
+
+──────
+──────
+
+° one
+° two
+
+- 👍🏽 a
+- 👍🏽 b
+
+▶
+▶
+
+✅
+✅

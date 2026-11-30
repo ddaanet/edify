@@ -14,3 +14,18 @@
 
 “quote one
 “quote two
+
+──────
+──────
+
+° one
+° two
+
+👍🏽 a
+👍🏽 b
+
+▶
+▶
+
+✅
+✅

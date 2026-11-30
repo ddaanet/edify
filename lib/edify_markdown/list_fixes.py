@@ -7,7 +7,6 @@ metadata list indentation.
 from __future__ import annotations
 
 import re
-import unicodedata
 from typing import Final
 
 from edify_markdown.inline_fixes import find_inline_code_spans, split_wrapped_spans
@@ -36,9 +35,9 @@ def _extract_prefix(line: str) -> str | None:
     prefix. Returns prefix string (e.g., "✅", "[TODO]", "NOTE:") if found.
 
     ONLY matches:
-    - Symbols of Unicode category So (emoji, pictographs, `©`), joined by ZWJ
-      or variation selectors; other punctuation there is prose or markdown or
-      shell syntax (`—`, `→`, `#`, `+`, `$`)
+    - Emoji (Misc Symbols, Dingbats, U+1F300-1FAFF) followed by text; other
+      symbols and punctuation are prose or markdown or shell syntax (`—`, `→`,
+      `#`, `+`, `$`, `©`, `──`)
     - Bracketed text [like this]
     - Uppercase words ending with colon (NOTE:, WARNING:, TODO:)
     """
@@ -64,26 +63,39 @@ def _extract_prefix(line: str) -> str | None:
 
 
 def _symbol_prefix(stripped: str) -> str | None:
-    """Return the leading run of So symbols when whitespace or the end follows."""
-    end = 0
+    """Return the leading emoji run when whitespace and further text follow.
+
+    The first character must be an emoji; ZWJ, variation selectors and skin-tone
+    modifiers may follow inside the run. A line holding only the run has no
+    prefix.
+    """
+    if not _is_emoji_char(stripped[0]):
+        return None
+    end = 1
     while end < len(stripped) and (
-        unicodedata.category(stripped[end]) == "So" or stripped[end] in _JOINERS
+        _is_emoji_char(stripped[end]) or stripped[end] in _JOINERS
     ):
         end += 1
-    if end == 0 or unicodedata.category(stripped[0]) != "So":
+    if end == len(stripped) or not stripped[end].isspace():
         return None
-    if end < len(stripped) and not stripped[end].isspace():
+    if not stripped[end:].strip():
         return None
     return stripped[:end]
 
 
-# ZWJ and the emoji and text variation selectors
+def _is_emoji_char(char: str) -> bool:
+    """Check if char is in Misc Symbols, Dingbats or the U+1F300-1FAFF emoji blocks."""
+    return "\u2600" <= char <= "\u27bf" or "\U0001f300" <= char <= "\U0001faff"
+
+
+# ZWJ and the emoji and text variation selectors; skin-tone modifiers
+# (U+1F3FB-1F3FF) already fall in the emoji range
 _JOINERS: Final = "\u200d\ufe0f\ufe0e"
 
 
 def _is_emoji_prefix(prefix: str) -> bool:
-    """Check if prefix is emoji-like."""
-    return bool(re.match(r"^[^\w\s\[\(\{\-\*]", prefix))
+    """Check if prefix is an emoji run, as `_symbol_prefix` extracts it."""
+    return _is_emoji_char(prefix[0])
 
 
 def _is_bracket_prefix(prefix: str) -> bool:
