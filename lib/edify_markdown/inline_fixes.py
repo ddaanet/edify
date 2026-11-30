@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import itertools
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from re import Match
 from typing import Final
 
-from edify_markdown.parsing import parse_fence, quote_depth
+from edify_markdown.parsing import iter_fence_state, parse_fence, strip_quote
 
 
 def fix_dunder_references(line: str) -> str:
@@ -145,43 +145,45 @@ def escape_inline_backticks(lines: list[str]) -> list[str]:
       including spans wrapped across lines
     - Idempotent: won't re-escape already escaped backticks
     """
-    result = []
-    in_code_block = False
+    fence_state = iter_fence_state(lines)
+    escaped = map_outside_wrapped(lines, _escape_outside_spans)
+    return [
+        line if fenced else new
+        for (line, fenced), new in zip(fence_state, escaped, strict=True)
+    ]
 
-    for line, pieces in zip(lines, split_wrapped_spans(lines), strict=True):
-        # Track code block state
-        if parse_fence(line):
-            in_code_block = not in_code_block
-            result.append(line)
-            continue
 
-        # Skip lines inside code blocks
-        if in_code_block:
-            result.append(line)
-            continue
+def map_outside_wrapped(lines: list[str], fn: Callable[[str], str]) -> list[str]:
+    """Apply fn to each line's text outside spans wrapped across lines.
 
-        result.append(
-            "".join(
-                text if wrapped else _escape_outside_spans(text)
-                for text, wrapped in pieces
-            )
-        )
-
-    return result
+    fn must return "" for "".
+    """
+    return [
+        "".join(text if wrapped else fn(text) for text, wrapped in pieces)
+        for pieces in split_wrapped_spans(lines)
+    ]
 
 
 def _escape_outside_spans(text: str) -> str:
     """Escape triple backticks in text, leaving its inline code spans intact."""
-    escaped_parts = []
+    return map_spans(text, _escape_triple_backticks_in_line, str)
+
+
+def map_spans(
+    text: str, gap_fn: Callable[[str], str], span_fn: Callable[[str], str]
+) -> str:
+    """Rebuild text, passing each inline code span to span_fn and the rest to gap_fn.
+
+    gap_fn is called on every gap, empty ones included, and must return "" for "".
+    """
+    parts = []
     pos = 0
     for start, end in find_inline_code_spans(text):
-        if pos < start:
-            escaped_parts.append(_escape_triple_backticks_in_line(text[pos:start]))
-        escaped_parts.append(text[start:end])
+        parts.append(gap_fn(text[pos:start]))
+        parts.append(span_fn(text[start:end]))
         pos = end
-    if pos < len(text):
-        escaped_parts.append(_escape_triple_backticks_in_line(text[pos:]))
-    return "".join(escaped_parts)
+    parts.append(gap_fn(text[pos:]))
+    return "".join(parts)
 
 
 def split_wrapped_spans(lines: list[str]) -> list[list[tuple[str, bool]]]:
@@ -194,6 +196,9 @@ def split_wrapped_spans(lines: list[str]) -> list[list[tuple[str, bool]]]:
     pieces: list[list[tuple[str, bool]]] = []
     for paragraph in _paragraphs(lines):
         text = "".join(paragraph)
+        if "`" not in text:
+            pieces.extend([(line, False)] for line in paragraph)
+            continue
         wrapped = [
             (start, end)
             for start, end in find_inline_code_spans(text)
@@ -228,14 +233,12 @@ def _paragraphs(lines: list[str]) -> Iterator[list[str]]:
 
 def _breaks_paragraph(previous: str, line: str) -> bool:
     """Tell whether line starts a new run after previous."""
-    if quote_depth(previous) != quote_depth(line):
+    previous_depth, previous_content = strip_quote(previous)
+    depth, content = strip_quote(line)
+    if previous_depth != depth:
         return True
     if parse_fence(previous) or parse_fence(line):
         return True
-    previous_content, content = (
-        _QUOTE_PREFIX.sub("", previous),
-        _QUOTE_PREFIX.sub("", line),
-    )
     if not previous_content.strip() or not content.strip():
         return True
     return bool(
@@ -243,8 +246,9 @@ def _breaks_paragraph(previous: str, line: str) -> bool:
     )
 
 
-# List item, heading or table row: each opens a block of its own
-_BLOCK_START: Final = re.compile(r"\s*(?:[-*+]|\d+[.)])\s|\s*#{1,6}(?:\s|$)|\s*\|")
 # Heading or table row: a following line cannot continue it
 _SINGLE_LINE_BLOCK: Final = re.compile(r"\s*#{1,6}(?:\s|$)|\s*\|")
-_QUOTE_PREFIX: Final = re.compile(r"^(?:[ \t]*>)*")
+# List item, heading or table row: each opens a block of its own
+_BLOCK_START: Final = re.compile(
+    rf"\s*(?:[-*+]|\d+[.)])\s|{_SINGLE_LINE_BLOCK.pattern}"
+)

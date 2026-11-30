@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Final
 
-from edify_markdown.inline_fixes import find_inline_code_spans, split_wrapped_spans
+from edify_markdown.inline_fixes import map_outside_wrapped, map_spans
 
 # Characters that indicate tree diagrams
 _TREE_CHARS: Final = ["├", "└", "│"]
@@ -76,9 +76,8 @@ def _symbol_prefix(stripped: str) -> str | None:
         _is_emoji_char(stripped[end]) or stripped[end] in _JOINERS
     ):
         end += 1
-    if end == len(stripped) or not stripped[end].isspace():
-        return None
-    if not stripped[end:].strip():
+    rest = stripped[end:]
+    if not rest[:1].isspace():
         return None
     return stripped[:end]
 
@@ -91,11 +90,6 @@ def _is_emoji_char(char: str) -> bool:
 # ZWJ and the emoji and text variation selectors; skin-tone modifiers
 # (U+1F3FB-1F3FF) already fall in the emoji range
 _JOINERS: Final = "\u200d\ufe0f\ufe0e"
-
-
-def _is_emoji_prefix(prefix: str) -> bool:
-    """Check if prefix is an emoji run, as `_symbol_prefix` extracts it."""
-    return _is_emoji_char(prefix[0])
 
 
 def _is_bracket_prefix(prefix: str) -> bool:
@@ -115,7 +109,7 @@ def _is_similar_prefix(p1: str | None, p2: str | None) -> bool:
     if p1 == p2:
         return True
     return (
-        (_is_emoji_prefix(p1) and _is_emoji_prefix(p2))
+        (_is_emoji_char(p1[0]) and _is_emoji_char(p2[0]))
         or (_is_bracket_prefix(p1) and _is_bracket_prefix(p2))
         or (_is_colon_prefix(p1) and _is_colon_prefix(p2))
     )
@@ -329,39 +323,29 @@ def fix_backtick_spaces(lines: list[str]) -> list[str]:
 
     Skips escaped backticks (`` `` ``) to avoid processing them twice.
     """
-    result = []
-    for line, pieces in zip(lines, split_wrapped_spans(lines), strict=True):
-        # Skip if line contains escaped backticks - don't process twice
-        if "`` " in line or " ``" in line:
-            result.append(line)
-            continue
-
-        # Match backtick pairs with content inside; spans wrapped across
-        # lines are left alone
-        result.append(
-            "".join(text if wrapped else _quote_spans(text) for text, wrapped in pieces)
-        )
-    return result
+    quoted = map_outside_wrapped(lines, _quote_spans)
+    # A line holding escaped backticks was already processed; leave it as it is
+    return [
+        line if "`` " in line or " ``" in line else new
+        for line, new in zip(lines, quoted, strict=True)
+    ]
 
 
 def _quote_spans(text: str) -> str:
     """Quote the content of each single-backtick span in text."""
-    parts = []
-    pos = 0
-    for start, end in find_inline_code_spans(text):
-        parts.append(text[pos:start])
-        span = text[start:end]
-        content = span[1:-1]
-        if (
-            not span.startswith("``")
-            and content
-            and (content[0] == " " or content[-1] == " ")
-        ):
-            span = f'`"{content}"`'
-        parts.append(span)
-        pos = end
-    parts.append(text[pos:])
-    return "".join(parts)
+    return map_spans(text, str, _quote_span)
+
+
+def _quote_span(span: str) -> str:
+    """Quote a single-backtick span's content when it has an edge space."""
+    content = span[1:-1]
+    if (
+        not span.startswith("``")
+        and content
+        and (content[0] == " " or content[-1] == " ")
+    ):
+        return f'`"{content}"`'
+    return span
 
 
 def fix_metadata_list_indentation(lines: list[str]) -> list[str]:

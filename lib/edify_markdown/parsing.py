@@ -8,9 +8,9 @@ content.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import Final, NamedTuple
 
 
 def _try_parse_yaml_prolog(
@@ -71,18 +71,17 @@ def _parse_fenced_block(
     Returns:
         (segments, new_index)
     """
-    language = opener.info
     fence_lines, end_idx = find_fenced_block_end(lines, start_idx, opener)
 
     # Markdown blocks are processable, others are protected
-    processable = language == "markdown"
+    processable = opener.info == "markdown"
 
     if not processable or len(fence_lines) <= 2:
         return (
             [
                 Segment(
                     processable=processable,
-                    language=language,
+                    language=opener.info,
                     lines=fence_lines,
                     start_line=end_idx - len(fence_lines),
                 )
@@ -102,14 +101,14 @@ def _parse_fenced_block(
         [
             Segment(
                 processable=True,
-                language=language,
+                language=opener.info,
                 lines=[fence_lines[0]],
                 start_line=end_idx - len(fence_lines),
             ),
             *inner_segments,
             Segment(
                 processable=True,
-                language=language,
+                language=opener.info,
                 lines=[fence_lines[-1]],
                 start_line=end_idx - 1,
             ),
@@ -240,11 +239,26 @@ def parse_segments(lines: list[str]) -> list[Segment]:
 
 def parse_fence(line: str) -> Fence | None:
     """Read a fence line (backtick or tilde), seen through any `>` prefixes."""
-    match = re.match(r"^((?:[ \t]*>)*)[ \t]*(`{3,}|~{3,})(.*)$", line.rstrip("\n"))
+    depth, content = strip_quote(line)
+    match = _FENCE.match(content)
     if not match:
         return None
-    prefix, marker, info = match.groups()
-    return Fence(prefix.count(">"), marker[0], len(marker), info.strip() or None)
+    marker, info = match.groups()
+    return Fence(depth, marker[0], len(marker), info.strip() or None)
+
+
+def iter_fence_state(lines: list[str]) -> Iterator[tuple[str, bool]]:
+    """Yield each line with whether it opens, closes or lies inside a fenced block."""
+    i = 0
+    while i < len(lines):
+        opener = parse_fence(lines[i])
+        if not opener:
+            yield lines[i], False
+            i += 1
+            continue
+        block, i = find_fenced_block_end(lines, i, opener)
+        for line in block:
+            yield line, True
 
 
 def find_fenced_block_end(
@@ -269,7 +283,7 @@ def find_fenced_block_end(
         fence_lines.append(line)
         i += 1
         fence = parse_fence(line)
-        if fence and fence[:3] == opener[:3]:
+        if fence and fence.same_marker(opener):
             depth += 1 if fence.info else -1
             if depth == 0:
                 break
@@ -278,8 +292,17 @@ def find_fenced_block_end(
 
 def quote_depth(line: str) -> int:
     """Count the block-quote markers that prefix a line."""
-    match = re.match(r"(?:[ \t]*>)*", line)
-    return match.group().count(">") if match else 0
+    return strip_quote(line)[0]
+
+
+def strip_quote(line: str) -> tuple[int, str]:
+    """Split a line into its block-quote depth and the content after the markers."""
+    content = _QUOTE_PREFIX.sub("", line, count=1)
+    return line[: len(line) - len(content)].count(">"), content
+
+
+_QUOTE_PREFIX: Final = re.compile(r"^(?:[ \t]*>)*")
+_FENCE: Final = re.compile(r"[ \t]*(`{3,}|~{3,})(.*)$")
 
 
 class Fence(NamedTuple):
@@ -289,3 +312,11 @@ class Fence(NamedTuple):
     char: str
     length: int
     info: str | None
+
+    def same_marker(self, opener: Fence) -> bool:
+        """Tell whether this fence has the opener's depth, character and length."""
+        return (
+            self.quote_depth == opener.quote_depth
+            and self.char == opener.char
+            and self.length == opener.length
+        )
