@@ -5,6 +5,8 @@ Handles nesting of markdown blocks containing inner fence markers.
 
 from __future__ import annotations
 
+from edify_markdown.parsing import find_fenced_block_end, parse_fence
+
 
 def _has_inner_fence_in_block(
     lines: list[str], block_start: int, block_end: int
@@ -54,15 +56,16 @@ def _track_fence_depth(
 
 
 def fix_markdown_code_blocks(lines: list[str]) -> list[str]:
-    """Nest ```markdown blocks that contain inner ``` fences.
+    """Nest ``` blocks with an info string that contain inner ``` fences.
 
     Claude sometimes generates ```markdown blocks containing code examples
     with their own ``` fences. This uses ```` (4 backticks) for the outer
     fence to properly nest the content.
 
-    Note: Only processes ```markdown blocks. Other language blocks with
-          inner fences are left as-is, since inline backtick escaping
-          handles them correctly.
+    Upgrades any ``` block with an info string (```markdown, ```python, ...)
+    whose content holds an inner ``` fence. Runs on raw input, before segment
+    parsing, so the repaired block parses as CommonMark. Every other fenced
+    block, bare ``` or tilde, is copied whole: no fence opens inside it.
     """
     result = []
     i = 0
@@ -107,6 +110,13 @@ def fix_markdown_code_blocks(lines: list[str]) -> list[str]:
                 result.extend(block_lines)
 
             i = j + 1
+            continue
+
+        # Any other block's content is literal: no fence opens inside it
+        fence = parse_fence(line)
+        if fence:
+            block, i = find_fenced_block_end(lines, i, fence)
+            result.extend(block)
             continue
 
         result.append(line)

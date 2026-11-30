@@ -1,13 +1,15 @@
 """List-related markdown fixes.
 
-Handles metadata blocks, numbered list spacing, warning lines, nested lists, and
-metadata list indentation.
+Handles metadata blocks, numbered list spacing, warning lines, nested lists and
+backtick spaces.
 """
 
 from __future__ import annotations
 
 import re
 from typing import Final
+
+from edify_markdown.inline_fixes import map_outside_wrapped, map_spans
 
 # Characters that indicate tree diagrams
 _TREE_CHARS: Final = ["├", "└", "│"]
@@ -33,7 +35,9 @@ def _extract_prefix(line: str) -> str | None:
     prefix. Returns prefix string (e.g., "✅", "[TODO]", "NOTE:") if found.
 
     ONLY matches:
-    - Emoji-like symbols (non-alphanumeric at start)
+    - Emoji (see _EMOJI_BLOCKS) followed by text; other
+      symbols and punctuation are prose or markdown or shell syntax (`—`, `→`,
+      `#`, `+`, `$`, `©`, `──`)
     - Bracketed text [like this]
     - Uppercase words ending with colon (NOTE:, WARNING:, TODO:)
     """
@@ -43,9 +47,9 @@ def _extract_prefix(line: str) -> str | None:
         return None
 
     # Try each pattern in order
-    emoji_match = re.match(r"^([^\w\s\[\(\{\-\*\|>`]+)(\s|$)", stripped)
-    if emoji_match:
-        return emoji_match.group(1)
+    symbol_prefix = _symbol_prefix(stripped)
+    if symbol_prefix:
+        return symbol_prefix
 
     bracket_match = re.match(r"^(\[[^\]]+\])(\s|$)", stripped)
     if bracket_match:
@@ -58,9 +62,55 @@ def _extract_prefix(line: str) -> str | None:
     return None
 
 
-def _is_emoji_prefix(prefix: str) -> bool:
-    """Check if prefix is emoji-like."""
-    return bool(re.match(r"^[^\w\s\[\(\{\-\*]", prefix))
+def _symbol_prefix(stripped: str) -> str | None:
+    """Return the leading emoji run when text follows it.
+
+    The first character must be an emoji; ZWJ, variation selectors, skin-tone
+    modifiers and further emoji (flag pairs) may follow inside the run. One
+    colon may follow the run directly. Whitespace and further text must come
+    next: a line holding only the run has no prefix.
+    """
+    if not _is_emoji_char(stripped[0]):
+        return None
+    end = 1
+    while end < len(stripped) and (
+        _is_emoji_char(stripped[end]) or stripped[end] in _JOINERS
+    ):
+        end += 1
+    rest = stripped[end:].removeprefix(":")
+    if not rest[:1].isspace():
+        return None
+    return stripped[:end]
+
+
+def _is_emoji_char(char: str) -> bool:
+    """Check if char is in a block holding emoji, and not a plain symbol."""
+    return any(low <= char <= high for low, high in _EMOJI_BLOCKS)
+
+
+# Emoji from Misc Technical and Misc Symbols and Arrows picked one by one: the
+# whole blocks hold plain symbols (⌘ ⏎ ⏺ ⎿ ←) that are not emoji. Taken from the
+# Unicode emoji data (emoji-data.txt, Emoji_Presentation=Yes or an emoji with
+# text-default presentation in common use): ⌚⌛, ⏩-⏳ (⏩ ⏪ ⏫ ⏬ ⏭ ⏮ ⏯ ⏰ ⏱ ⏲
+# ⏳), ⏸ ⏹, ⬅ ⬆ ⬇, ⬛ ⬜, ⭐, ⭕. ⏺ (U+23FA, Emoji_Presentation=No) is the
+# Claude Code transcript glyph and stays out. Then Misc Symbols and Dingbats
+# (✅ ❌ ⚠) whole, and the supplementary blocks from Mahjong and the regional
+# indicators (flags) through Enclosed Ideographic (🆕 🆗) and on to U+1FAFF
+_EMOJI_BLOCKS: Final = [
+    ("\u231a", "\u231b"),
+    ("\u23e9", "\u23f3"),
+    ("\u23f8", "\u23f9"),
+    ("\u2600", "\u27bf"),
+    ("\u2b05", "\u2b07"),
+    ("\u2b1b", "\u2b1c"),
+    ("\u2b50", "\u2b50"),
+    ("\u2b55", "\u2b55"),
+    ("\U0001f000", "\U0001faff"),
+]
+
+# ZWJ and the emoji and text variation selectors; skin-tone modifiers
+# (U+1F3FB-1F3FF) already fall in the emoji range
+_JOINERS: Final = "\u200d\ufe0f\ufe0e"
 
 
 def _is_bracket_prefix(prefix: str) -> bool:
@@ -80,7 +130,7 @@ def _is_similar_prefix(p1: str | None, p2: str | None) -> bool:
     if p1 == p2:
         return True
     return (
-        (_is_emoji_prefix(p1) and _is_emoji_prefix(p2))
+        (_is_emoji_char(p1[0]) and _is_emoji_char(p2[0]))
         or (_is_bracket_prefix(p1) and _is_bracket_prefix(p2))
         or (_is_colon_prefix(p1) and _is_colon_prefix(p2))
     )
@@ -294,79 +344,26 @@ def fix_backtick_spaces(lines: list[str]) -> list[str]:
 
     Skips escaped backticks (`` `` ``) to avoid processing them twice.
     """
-    result = []
-    for line in lines:
-        # Skip if line contains escaped backticks - don't process twice
-        if "`` " in line or " ``" in line:
-            result.append(line)
-            continue
-
-        # Find all backtick pairs and check for leading/trailing spaces
-        def replace_backticks(match: re.Match[str]) -> str:
-            content = match.group(1)
-            # Check if content has leading or trailing space
-            if content and (content[0] == " " or content[-1] == " "):
-                return f'`"{content}"`'
-            return f"`{content}`"
-
-        # Match backtick pairs with content inside
-        modified = re.sub(r"`([^`]*)`", replace_backticks, line)
-        result.append(modified)
-    return result
+    quoted = map_outside_wrapped(lines, _quote_spans)
+    # A line holding escaped backticks was already processed; leave it as it is
+    return [
+        line if "`` " in line or " ``" in line else new
+        for line, new in zip(lines, quoted)
+    ]
 
 
-def fix_metadata_list_indentation(lines: list[str]) -> list[str]:
-    """Convert metadata labels to list items and indent following lists.
+def _quote_spans(text: str) -> str:
+    """Quote the content of each single-backtick span in text."""
+    return map_spans(text, str, _quote_span)
 
-    Claude generates metadata labels like **Plan Files:** followed by lists.
-    This converts the label to a list item and indents the following list
-    by 2 spaces to create proper nested list structure.
 
-    Example:
-        **Plan Files:**          →    - **Plan Files:**
-        - phase-1.md                    - phase-1.md
-        - phase-2.md                    - phase-2.md
-
-    Works with both **Label:** and **Label**: patterns.
-    """
-    result: list[str] = []
-    i = 0
-    label_pattern = r"^\*\*[^*]+:\*\*\s*$|^\*\*[^*]+\*\*:\s*$"
-
-    while i < len(lines):
-        line = lines[i]
-        stripped = line.strip()
-        indent = line[: len(line) - len(line.lstrip())]
-
-        if (
-            re.match(label_pattern, stripped)
-            and i + 1 < len(lines)
-            and re.match(r"^[-*]|^\d+\.", lines[i + 1].strip())
-        ):
-            result.append(f"{indent}- {stripped}\n")
-
-            j = i + 1
-            while j < len(lines):
-                list_line = lines[j]
-                list_stripped = list_line.strip()
-
-                if list_stripped == "":
-                    result.append(list_line)
-                    j += 1
-                    break
-
-                if not re.match(r"^[-*]|^\d+\.", list_stripped):
-                    break
-
-                indent_len = len(list_line) - len(list_line.lstrip())
-                list_indent = list_line[:indent_len]
-                result.append(f"{list_indent}  {list_stripped}\n")
-                j += 1
-
-            i = j
-            continue
-
-        result.append(line)
-        i += 1
-
-    return result
+def _quote_span(span: str) -> str:
+    """Quote a single-backtick span's content when it has an edge space."""
+    content = span[1:-1]
+    if (
+        not span.startswith("``")
+        and content
+        and (content[0] == " " or content[-1] == " ")
+    ):
+        return f'`"{content}"`'
+    return span
