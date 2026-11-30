@@ -9,10 +9,11 @@ from types import SimpleNamespace
 from tests.markdown_script import LIB, SCRIPT
 
 
-def run_script(input_text: str) -> SimpleNamespace:
+def run_script(input_text: str, cwd: Path | None = None) -> SimpleNamespace:
     """Run the script as a user would: paths on stdin, a fresh process."""
     proc = subprocess.run(
         [str(SCRIPT)],
+        cwd=cwd,
         input=input_text,
         capture_output=True,
         text=True,
@@ -72,6 +73,22 @@ def test_markdown_skips_unchanged_files(
     result = run_script(str(filepath) + "\n")
 
     assert result.output == ""
+
+
+def test_markdown_keeps_spaces_in_stdin_paths(
+    tmp_path: Path,
+) -> None:
+    """Test: only the line terminator is stripped from a path."""
+    # A trailing space cannot end a .md name, so the edge is a leading space
+    # on a relative path.
+    filepath = tmp_path / " lead.md"
+    filepath.write_text("## About __init__.py\n")
+
+    result = run_script(" lead.md\n", cwd=tmp_path)
+
+    assert result.exit_code == 0
+    assert result.stderr == ""
+    assert filepath.read_text() == "## About `__init__.py`\n"
 
 
 def test_markdown_errors_on_non_md_file(

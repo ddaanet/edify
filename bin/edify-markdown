@@ -7,8 +7,9 @@ missing paths on stderr and exits 1 after processing every valid path.
 
 Fixes: keyword lists lacking bullets, inline triple backticks, dunder names in
 headings, metadata labels, numbered-list spacing, lettered sub-items, spaced
-backtick spans, and ```markdown blocks that contain inner fences. Fenced code
-and YAML prologs are protected; ```markdown blocks are processed inside.
+backtick spans, and backtick-fenced blocks with an info string (python, bash,
+markdown, ...) that contain inner ``` fence lines. Fenced code and YAML prologs
+are protected; ```markdown blocks are processed inside.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from edify_markdown import process_file
 
 def main() -> int:
     """Process the markdown files named on stdin."""
-    files = [line.strip() for line in sys.stdin if line.strip()]
+    files = [line.rstrip("\n") for line in sys.stdin if line.rstrip("\n")]
     errors: list[str] = []
     valid_files: list[Path] = []
     for name in files:

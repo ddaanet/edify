@@ -10,14 +10,14 @@ formatter leaves alone. `edify-markdown` rewrites them in place.
 
 It fixes:
 
-- Runs of lines opening with the same emoji, `[TAG]` or `NOTE:` prefix, which
-  become bullets.
+- Runs of lines opening with the same kind of prefix (an emoji, a `[TAG]` or a
+  `NOTE:`), which become bullets.
 - Triple backticks and fence markers inside running text, which are escaped with
   double backticks.
 - Inline code with leading or trailing spaces, which is quoted so the space
   shows: `` `"a "` ``.
-- `` ```markdown `` blocks that contain inner fences, which get four-backtick
-  outer fences.
+- Backtick-fenced blocks with an info string (`python`, `bash`, `markdown`, ...)
+  that contain inner fences, which get four-backtick outer fences.
 - `**Label:**` runs, numbered-list spacing, lettered sub-items and dunder names
   in headings.
 
