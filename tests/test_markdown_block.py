@@ -80,6 +80,33 @@ def test_fix_markdown_code_blocks_ignores_inline_backticks() -> None:
     assert fix_markdown_code_blocks(input_lines) == input_lines
 
 
+def test_fix_markdown_code_blocks_ignores_fence_lines_inside_bare_block() -> None:
+    """Test: A tilde line inside a bare ``` block opens nothing.
+
+    The ```markdown block after it is still upgraded.
+    """
+    input_lines = [
+        "```\n",
+        "~~~~~~^^^\n",
+        "```\n",
+        "\n",
+        "```markdown\n",
+        "```python\n",
+        "x\n",
+        "```\n",
+        "```\n",
+    ]
+    expected = [
+        *input_lines[:4],
+        "````markdown\n",
+        "```python\n",
+        "x\n",
+        "```\n",
+        "````\n",
+    ]
+    assert fix_markdown_code_blocks(input_lines) == expected
+
+
 def test_fix_markdown_code_blocks_handles_multiple_blocks() -> None:
     """Test: Handle multiple ```markdown blocks correctly."""
     input_lines = [

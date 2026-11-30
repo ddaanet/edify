@@ -58,15 +58,16 @@ from edify_markdown.parsing import (
 # Processing Pipeline
 # ============================================================================
 #
-# Order: escape_inline_backticks, fix_dunder_references, fix_metadata_blocks,
-# fix_warning_lines, fix_nested_lists, fix_numbered_list_spacing,
-# fix_backtick_spaces, fix_markdown_code_blocks
+# Order: fix_markdown_code_blocks (repairs malformed nesting so segments parse
+# by CommonMark), then escape_inline_backticks, fix_dunder_references,
+# fix_metadata_blocks, fix_warning_lines, fix_nested_lists,
+# fix_numbered_list_spacing, fix_backtick_spaces
 #
 
 
 def process_lines(lines: list[str]) -> list[str]:
     """Apply all markdown structure fixes to lines."""
-    segments = parse_segments(lines)
+    segments = parse_segments(fix_markdown_code_blocks(lines))
 
     segments = apply_fix_to_segments(segments, escape_inline_backticks)
     segments = apply_fix_to_segments(
@@ -78,8 +79,7 @@ def process_lines(lines: list[str]) -> list[str]:
     segments = apply_fix_to_segments(segments, fix_numbered_list_spacing)
     segments = apply_fix_to_segments(segments, fix_backtick_spaces)
 
-    result = flatten_segments(segments)
-    return fix_markdown_code_blocks(result)
+    return flatten_segments(segments)
 
 
 def process_file(filepath: Path) -> bool:

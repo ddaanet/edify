@@ -238,8 +238,15 @@ def parse_segments(lines: list[str]) -> list[Segment]:
 
 
 def parse_fence(line: str) -> Fence | None:
-    """Read a fence line (backtick or tilde), seen through any `>` prefixes."""
+    """Read a fence line (backtick or tilde), seen through any `>` prefixes.
+
+    CommonMark 0.31.2 §4.5: at most three spaces of indentation, counted after
+    the block-quote marker and the one space that belongs to it. A tab in the
+    indentation is not counted as up to three spaces: it disqualifies the line.
+    """
     depth, content = strip_quote(line)
+    if depth and content.startswith(" "):
+        content = content[1:]
     match = _FENCE.match(content)
     if not match:
         return None
@@ -264,17 +271,16 @@ def iter_fence_state(lines: list[str]) -> Iterator[tuple[str, bool]]:
 def find_fenced_block_end(
     lines: list[str], start_idx: int, opener: Fence
 ) -> tuple[list[str], int]:
-    """Collect a fenced block from its opener, tracking same-marker nesting.
+    """Collect a fenced block from its opener through its closing fence.
 
-    A fence of the opener's marker with an info string opens a nested block,
-    a bare one closes. A block opened inside a block quote ends where the
-    quote does, closed or not.
+    The block closes on a fence that ``closes`` the opener; any other fence
+    line, one carrying an info string included, is content. A block opened
+    inside a block quote ends where the quote does, closed or not.
 
     Returns:
         (block_lines, end_index)
     """
     fence_lines = [lines[start_idx]]
-    depth = 1
     i = start_idx + 1
     while i < len(lines):
         line = lines[i]
@@ -283,10 +289,8 @@ def find_fenced_block_end(
         fence_lines.append(line)
         i += 1
         fence = parse_fence(line)
-        if fence and fence.same_marker(opener):
-            depth += 1 if fence.info else -1
-            if depth == 0:
-                break
+        if fence and fence.closes(opener):
+            break
     return fence_lines, i
 
 
@@ -302,7 +306,7 @@ def strip_quote(line: str) -> tuple[int, str]:
 
 
 _QUOTE_PREFIX: Final = re.compile(r"^(?:[ \t]*>)*")
-_FENCE: Final = re.compile(r"[ \t]*(`{3,}|~{3,})(.*)$")
+_FENCE: Final = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
 
 
 class Fence(NamedTuple):
@@ -313,10 +317,16 @@ class Fence(NamedTuple):
     length: int
     info: str | None
 
-    def same_marker(self, opener: Fence) -> bool:
-        """Tell whether this fence has the opener's depth, character and length."""
+    def closes(self, opener: Fence) -> bool:
+        """Tell whether this fence closes the block the opener opened.
+
+        CommonMark 0.31.2 §4.5: a closing fence is bare, of the opener's
+        character and at least the opener's length; here it must also sit at
+        the opener's block-quote depth.
+        """
         return (
-            self.quote_depth == opener.quote_depth
+            self.info is None
+            and self.quote_depth == opener.quote_depth
             and self.char == opener.char
-            and self.length == opener.length
+            and self.length >= opener.length
         )
