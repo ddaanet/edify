@@ -88,14 +88,23 @@ def _is_emoji_char(char: str) -> bool:
     return any(low <= char <= high for low, high in _EMOJI_BLOCKS)
 
 
-# Misc Technical (⌛ ⏳ ⏰), Misc Symbols and Dingbats (✅ ❌ ⚠), Misc Symbols
-# and Arrows (⬆ ⭐), then the supplementary blocks from Mahjong and the
-# regional indicators (flags) through Enclosed Ideographic (🆕 🆗) and on to
-# U+1FAFF
+# Emoji from Misc Technical and Misc Symbols and Arrows picked one by one: the
+# whole blocks hold plain symbols (⌘ ⏎ ⏺ ⎿ ←) that are not emoji. Taken from the
+# Unicode emoji data (emoji-data.txt, Emoji_Presentation=Yes or an emoji with
+# text-default presentation in common use): ⌚⌛, ⏩-⏳ (⏩ ⏪ ⏫ ⏬ ⏭ ⏮ ⏯ ⏰ ⏱ ⏲
+# ⏳), ⏸ ⏹, ⬅ ⬆ ⬇, ⬛ ⬜, ⭐, ⭕. ⏺ (U+23FA, Emoji_Presentation=No) is the
+# Claude Code transcript glyph and stays out. Then Misc Symbols and Dingbats
+# (✅ ❌ ⚠) whole, and the supplementary blocks from Mahjong and the regional
+# indicators (flags) through Enclosed Ideographic (🆕 🆗) and on to U+1FAFF
 _EMOJI_BLOCKS: Final = [
-    ("\u2300", "\u23ff"),
+    ("\u231a", "\u231b"),
+    ("\u23e9", "\u23f3"),
+    ("\u23f8", "\u23f9"),
     ("\u2600", "\u27bf"),
-    ("\u2b00", "\u2bff"),
+    ("\u2b05", "\u2b07"),
+    ("\u2b1b", "\u2b1c"),
+    ("\u2b50", "\u2b50"),
+    ("\u2b55", "\u2b55"),
     ("\U0001f000", "\U0001faff"),
 ]
 
