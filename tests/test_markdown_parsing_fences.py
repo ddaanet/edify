@@ -107,3 +107,18 @@ def test_repaired_markdown_block_keeps_later_text_processable() -> None:
         "- ✅ two\n",
     ]
     assert process_lines(lines) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A fence inside a nested list item sits four spaces in
+        "- a\n  - b\n\n    ```bash\n    echo ✅ done\n    echo ✅ again\n    ```\n",
+        # A tab-indented fence pair
+        "\t```\n✅ one\n✅ two\n\t```\n",
+    ],
+)
+def test_deep_indented_fence_pair_stays_protected(text: str) -> None:
+    """A fence indented four or more, closed at the same indentation, is a block."""
+    lines = text.splitlines(keepends=True)
+    assert process_lines(lines) == lines

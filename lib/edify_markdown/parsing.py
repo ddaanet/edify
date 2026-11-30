@@ -127,7 +127,7 @@ def _collect_plain_text(lines: list[str], start_idx: int) -> tuple[list[str], in
     i = start_idx
     while i < len(lines):
         stripped = lines[i].strip()
-        if text_lines and parse_fence(lines[i]):
+        if text_lines and open_fence(lines, i):
             break
         if (
             text_lines
@@ -214,7 +214,7 @@ def parse_segments(lines: list[str]) -> list[Segment]:
                 continue
 
         # Try to parse fenced block
-        fence = parse_fence(line)
+        fence = open_fence(lines, i)
         if fence:
             new_segments, next_idx = _parse_fenced_block(lines, i, fence)
             segments.extend(new_segments)
@@ -244,21 +244,47 @@ def parse_fence(line: str) -> Fence | None:
     the block-quote marker and the one space that belongs to it. A tab in the
     indentation is not counted as up to three spaces: it disqualifies the line.
     """
+    fence = _read_fence(line)
+    return fence if fence and not fence.indent else None
+
+
+def open_fence(lines: list[str], i: int) -> Fence | None:
+    """Read lines[i] as the opener of a fenced block, if it opens one.
+
+    The fixer does not track list-item content columns, so it cannot tell a
+    fence nested in a list item from an indented code line. A fence line
+    indented up to three spaces opens a block as CommonMark says. One indented
+    deeper, or by a tab, opens a block only when a closing fence with the very
+    same indentation follows: an unpaired indented `~~~~~~^^^` traceback line
+    stays text, while a fence pair in a nested list item stays protected.
+    """
+    opener = _read_fence(lines[i])
+    if not opener or not opener.indent:
+        return opener
+    block, _ = find_fenced_block_end(lines, i, opener)
+    closer = _read_fence(block[-1]) if len(block) > 1 else None
+    return opener if closer and closer.closes(opener) else None
+
+
+def _read_fence(line: str) -> Fence | None:
+    """Read a fence line at any indentation; ``indent`` is set past three spaces."""
     depth, content = strip_quote(line)
     if depth and content.startswith(" "):
         content = content[1:]
     match = _FENCE.match(content)
     if not match:
         return None
-    marker, info = match.groups()
-    return Fence(depth, marker[0], len(marker), info.strip() or None)
+    indent, marker, info = match.groups()
+    if _SHALLOW_INDENT.fullmatch(indent):
+        indent = ""
+    return Fence(depth, marker[0], len(marker), info.strip() or None, indent)
 
 
 def iter_fence_state(lines: list[str]) -> Iterator[tuple[str, bool]]:
     """Yield each line with whether it opens, closes or lies inside a fenced block."""
     i = 0
     while i < len(lines):
-        opener = parse_fence(lines[i])
+        opener = open_fence(lines, i)
         if not opener:
             yield lines[i], False
             i += 1
@@ -274,7 +300,8 @@ def find_fenced_block_end(
     """Collect a fenced block from its opener through its closing fence.
 
     The block closes on a fence that ``closes`` the opener; any other fence
-    line, one carrying an info string included, is content. A block opened
+    line, one carrying an info string or another indentation included, is
+    content. A block opened
     inside a block quote ends where the quote does, closed or not.
 
     Returns:
@@ -288,7 +315,7 @@ def find_fenced_block_end(
             break
         fence_lines.append(line)
         i += 1
-        fence = parse_fence(line)
+        fence = _read_fence(line)
         if fence and fence.closes(opener):
             break
     return fence_lines, i
@@ -306,27 +333,34 @@ def strip_quote(line: str) -> tuple[int, str]:
 
 
 _QUOTE_PREFIX: Final = re.compile(r"^(?:[ \t]*>)*")
-_FENCE: Final = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
+_FENCE: Final = re.compile(r"([ \t]*)(`{3,}|~{3,})(.*)$")
+_SHALLOW_INDENT: Final = re.compile(r" {0,3}")
 
 
 class Fence(NamedTuple):
-    """A fence line: block-quote depth, marker character and length, info."""
+    """A fence line: block-quote depth, marker character and length, info.
+
+    ``indent`` is empty for the up to three spaces CommonMark allows, else the
+    deeper indentation verbatim (see ``open_fence``).
+    """
 
     quote_depth: int
     char: str
     length: int
     info: str | None
+    indent: str = ""
 
     def closes(self, opener: Fence) -> bool:
         """Tell whether this fence closes the block the opener opened.
 
         CommonMark 0.31.2 §4.5: a closing fence is bare, of the opener's
         character and at least the opener's length; here it must also sit at
-        the opener's block-quote depth.
+        the opener's block-quote depth and indentation.
         """
         return (
             self.info is None
             and self.quote_depth == opener.quote_depth
+            and self.indent == opener.indent
             and self.char == opener.char
             and self.length >= opener.length
         )
