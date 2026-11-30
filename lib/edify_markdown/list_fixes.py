@@ -1,7 +1,7 @@
 """List-related markdown fixes.
 
-Handles metadata blocks, numbered list spacing, warning lines, nested lists, and
-metadata list indentation.
+Handles metadata blocks, numbered list spacing, warning lines, nested lists and
+backtick spaces.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def _extract_prefix(line: str) -> str | None:
     prefix. Returns prefix string (e.g., "✅", "[TODO]", "NOTE:") if found.
 
     ONLY matches:
-    - Emoji (Misc Symbols, Dingbats, U+1F300-1FAFF) followed by text; other
+    - Emoji (see _EMOJI_BLOCKS) followed by text; other
       symbols and punctuation are prose or markdown or shell syntax (`—`, `→`,
       `#`, `+`, `$`, `©`, `──`)
     - Bracketed text [like this]
@@ -63,11 +63,12 @@ def _extract_prefix(line: str) -> str | None:
 
 
 def _symbol_prefix(stripped: str) -> str | None:
-    """Return the leading emoji run when whitespace and further text follow.
+    """Return the leading emoji run when text follows it.
 
-    The first character must be an emoji; ZWJ, variation selectors and skin-tone
-    modifiers may follow inside the run. A line holding only the run has no
-    prefix.
+    The first character must be an emoji; ZWJ, variation selectors, skin-tone
+    modifiers and further emoji (flag pairs) may follow inside the run. One
+    colon may follow the run directly. Whitespace and further text must come
+    next: a line holding only the run has no prefix.
     """
     if not _is_emoji_char(stripped[0]):
         return None
@@ -76,16 +77,27 @@ def _symbol_prefix(stripped: str) -> str | None:
         _is_emoji_char(stripped[end]) or stripped[end] in _JOINERS
     ):
         end += 1
-    rest = stripped[end:]
+    rest = stripped[end:].removeprefix(":")
     if not rest[:1].isspace():
         return None
     return stripped[:end]
 
 
 def _is_emoji_char(char: str) -> bool:
-    """Check if char is in Misc Symbols, Dingbats or the U+1F300-1FAFF emoji blocks."""
-    return "\u2600" <= char <= "\u27bf" or "\U0001f300" <= char <= "\U0001faff"
+    """Check if char is in a block holding emoji, and not a plain symbol."""
+    return any(low <= char <= high for low, high in _EMOJI_BLOCKS)
 
+
+# Misc Technical (⌛ ⏳ ⏰), Misc Symbols and Dingbats (✅ ❌ ⚠), Misc Symbols
+# and Arrows (⬆ ⭐), then the supplementary blocks from Mahjong and the
+# regional indicators (flags) through Enclosed Ideographic (🆕 🆗) and on to
+# U+1FAFF
+_EMOJI_BLOCKS: Final = [
+    ("\u2300", "\u23ff"),
+    ("\u2600", "\u27bf"),
+    ("\u2b00", "\u2bff"),
+    ("\U0001f000", "\U0001faff"),
+]
 
 # ZWJ and the emoji and text variation selectors; skin-tone modifiers
 # (U+1F3FB-1F3FF) already fall in the emoji range
@@ -327,7 +339,7 @@ def fix_backtick_spaces(lines: list[str]) -> list[str]:
     # A line holding escaped backticks was already processed; leave it as it is
     return [
         line if "`` " in line or " ``" in line else new
-        for line, new in zip(lines, quoted, strict=True)
+        for line, new in zip(lines, quoted)
     ]
 
 
@@ -346,60 +358,3 @@ def _quote_span(span: str) -> str:
     ):
         return f'`"{content}"`'
     return span
-
-
-def fix_metadata_list_indentation(lines: list[str]) -> list[str]:
-    """Convert metadata labels to list items and indent following lists.
-
-    Claude generates metadata labels like **Plan Files:** followed by lists.
-    This converts the label to a list item and indents the following list
-    by 2 spaces to create proper nested list structure.
-
-    Example:
-        **Plan Files:**          →    - **Plan Files:**
-        - phase-1.md                    - phase-1.md
-        - phase-2.md                    - phase-2.md
-
-    Works with both **Label:** and **Label**: patterns.
-    """
-    result: list[str] = []
-    i = 0
-    label_pattern = r"^\*\*[^*]+:\*\*\s*$|^\*\*[^*]+\*\*:\s*$"
-
-    while i < len(lines):
-        line = lines[i]
-        stripped = line.strip()
-        indent = line[: len(line) - len(line.lstrip())]
-
-        if (
-            re.match(label_pattern, stripped)
-            and i + 1 < len(lines)
-            and re.match(r"^[-*]|^\d+\.", lines[i + 1].strip())
-        ):
-            result.append(f"{indent}- {stripped}\n")
-
-            j = i + 1
-            while j < len(lines):
-                list_line = lines[j]
-                list_stripped = list_line.strip()
-
-                if list_stripped == "":
-                    result.append(list_line)
-                    j += 1
-                    break
-
-                if not re.match(r"^[-*]|^\d+\.", list_stripped):
-                    break
-
-                indent_len = len(list_line) - len(list_line.lstrip())
-                list_indent = list_line[:indent_len]
-                result.append(f"{list_indent}  {list_stripped}\n")
-                j += 1
-
-            i = j
-            continue
-
-        result.append(line)
-        i += 1
-
-    return result

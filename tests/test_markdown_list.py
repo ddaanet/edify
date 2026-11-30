@@ -3,7 +3,6 @@
 from tests.markdown_script import md
 
 fix_metadata_blocks = md.fix_metadata_blocks
-fix_metadata_list_indentation = md.fix_metadata_list_indentation
 fix_warning_lines = md.fix_warning_lines
 process_lines = md.process_lines
 
@@ -87,100 +86,6 @@ def test_fix_warning_lines_handles_bracket_and_colon_prefix() -> None:
         "- NOTE: Remember this\n",
     ]
     assert fix_warning_lines(input_lines) == expected
-
-
-def test_fix_metadata_list_indentation_basic_case() -> None:
-    """Test: Convert metadata label to list item and indent following list."""
-    input_lines = [
-        "**Plan Files:**\n",
-        "- `plans/phase-1.md`\n",
-        "- `plans/phase-2.md`\n",
-        "\n",
-    ]
-    expected = [
-        "- **Plan Files:**\n",
-        "  - `plans/phase-1.md`\n",
-        "  - `plans/phase-2.md`\n",
-        "\n",
-    ]
-    assert fix_metadata_list_indentation(input_lines) == expected
-
-
-def test_fix_metadata_list_indentation_colon_outside() -> None:
-    """Test: Handle **Label**: pattern (colon outside bold)."""
-    input_lines = [
-        "**Implementation Date**:\n",
-        "- 2026-01-04\n",
-        "\n",
-    ]
-    expected = [
-        "- **Implementation Date**:\n",
-        "  - 2026-01-04\n",
-        "\n",
-    ]
-    assert fix_metadata_list_indentation(input_lines) == expected
-
-
-def test_fix_metadata_list_indentation_skips_label_with_content() -> None:
-    """Test: Skip metadata label with content on same line."""
-    input_lines = [
-        "**File:** `role.md`\n",
-        "- item1\n",
-        "- item2\n",
-    ]
-    expected = input_lines.copy()
-    assert fix_metadata_list_indentation(input_lines) == expected
-
-
-def test_fix_metadata_list_indentation_handles_numbered_lists() -> None:
-    """Test: Indent numbered lists following metadata label."""
-    input_lines = [
-        "**Steps:**\n",
-        "1. First step\n",
-        "2. Second step\n",
-        "\n",
-    ]
-    expected = [
-        "- **Steps:**\n",
-        "  1. First step\n",
-        "  2. Second step\n",
-        "\n",
-    ]
-    assert fix_metadata_list_indentation(input_lines) == expected
-
-
-def test_fix_metadata_list_indentation_adds_to_existing_indent() -> None:
-    """Test: Add 2 spaces to list items that already have indentation."""
-    input_lines = [
-        "  **Nested Label:**\n",
-        "  - item1\n",
-        "    - nested item\n",
-        "\n",
-    ]
-    expected = [
-        "  - **Nested Label:**\n",
-        "    - item1\n",
-        "      - nested item\n",
-        "\n",
-    ]
-    assert fix_metadata_list_indentation(input_lines) == expected
-
-
-def test_fix_metadata_list_indentation_stops_at_non_list() -> None:
-    """Test: Stop indenting at non-list content."""
-    input_lines = [
-        "**Items:**\n",
-        "- item1\n",
-        "- item2\n",
-        "Regular paragraph\n",
-    ]
-    expected = [
-        "- **Items:**\n",
-        "  - item1\n",
-        "  - item2\n",
-        "Regular paragraph\n",
-    ]
-    assert fix_metadata_list_indentation(input_lines) == expected
 
 
 def test_metadata_list_indentation_works_with_metadata_blocks() -> None:

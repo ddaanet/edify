@@ -43,7 +43,6 @@ from edify_markdown.inline_fixes import (
 from edify_markdown.list_fixes import (
     fix_backtick_spaces,
     fix_metadata_blocks,
-    fix_metadata_list_indentation,
     fix_nested_lists,
     fix_numbered_list_spacing,
     fix_warning_lines,
@@ -104,7 +103,6 @@ __all__ = [
     "fix_dunder_references",
     "fix_markdown_code_blocks",
     "fix_metadata_blocks",
-    "fix_metadata_list_indentation",
     "fix_nested_lists",
     "fix_numbered_list_spacing",
     "fix_warning_lines",
