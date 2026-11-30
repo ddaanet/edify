@@ -122,3 +122,77 @@ def test_deep_indented_fence_pair_stays_protected(text: str) -> None:
     """A fence indented four or more, closed at the same indentation, is a block."""
     lines = text.splitlines(keepends=True)
     assert process_lines(lines) == lines
+
+
+def test_unpaired_indented_fences_are_read_a_linear_number_of_times(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each unpaired indented fence line does not rescan the rest of the file."""
+    calls = 0
+    read_fence = parsing._read_fence
+
+    def counting(line: str) -> object:
+        nonlocal calls
+        calls += 1
+        return read_fence(line)
+
+    monkeypatch.setattr(parsing, "_read_fence", counting)
+    lines = ["    ~~~~~~^^^\n", "text\n"] * 1000
+    process_lines(lines)
+    assert calls < 20 * len(lines)
+
+
+@pytest.mark.parametrize(
+    ("lines", "opens"),
+    [
+        # A shorter bare fence at the same indentation does not close it
+        (["    ~~~~\n", "    ~~~\n", "    ~~~~~\n"], True),
+        (["    ~~~~\n", "    ~~~\n"], False),
+        # Nor does one of the other character, or at another indentation
+        (["    ~~~\n", "    ```\n", "     ~~~\n", "\t~~~\n"], False),
+        # A closer past the end of the opener's block quote does not count
+        ([">     ~~~\n", "x\n", "\n", ">     ~~~\n"], False),
+        ([">     ~~~\n", ">     ~~~\n"], True),
+        # Nor does one past a fence line indented up to three spaces
+        (["    ~~~\n", "~~~python\n", "    ~~~\n"], False),
+        (["    ~~~\n", "> ```\n", "    ~~~\n"], False),
+    ],
+)
+def test_indented_fence_opens_only_when_closed(
+    lines: list[str], *, opens: bool
+) -> None:
+    """An indented fence opens a block only when a bare closer pairs with it."""
+    assert (parsing.FenceOpeners(lines).at(0) is not None) == opens
+
+
+def test_indented_fence_does_not_pair_inside_a_later_block() -> None:
+    """A stray indented fence stays text, escaped as a marker in prose.
+
+    The indented fence in the python docstring is that block's content, so
+    the block stays protected and the lines after it are fixed.
+    """
+    lines = [
+        "Example:\n",
+        "\n",
+        "    ```\n",
+        "\n",
+        "```python\n",
+        "def f():\n",
+        "    '''\n",
+        "    ```\n",
+        "    '''\n",
+        "✅ one\n",
+        "✅ two\n",
+        "```\n",
+        "\n",
+        "✅ a\n",
+        "✅ b\n",
+    ]
+    expected = [
+        *lines[:2],
+        "    `` ``` ``\n",
+        *lines[3:13],
+        "- ✅ a\n",
+        "- ✅ b\n",
+    ]
+    assert process_lines(lines) == expected

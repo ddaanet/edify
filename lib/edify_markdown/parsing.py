@@ -8,6 +8,7 @@ content.
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Final, NamedTuple
@@ -117,7 +118,9 @@ def _parse_fenced_block(
     )
 
 
-def _collect_plain_text(lines: list[str], start_idx: int) -> tuple[list[str], int]:
+def _collect_plain_text(
+    lines: list[str], start_idx: int, openers: FenceOpeners
+) -> tuple[list[str], int]:
     """Collect plain text until next fence or YAML prolog.
 
     Returns:
@@ -127,7 +130,7 @@ def _collect_plain_text(lines: list[str], start_idx: int) -> tuple[list[str], in
     i = start_idx
     while i < len(lines):
         stripped = lines[i].strip()
-        if text_lines and open_fence(lines, i):
+        if text_lines and openers.at(i):
             break
         if (
             text_lines
@@ -199,6 +202,7 @@ def parse_segments(lines: list[str]) -> list[Segment]:
         return []
 
     segments: list[Segment] = []
+    openers = FenceOpeners(lines)
     i = 0
 
     while i < len(lines):
@@ -214,7 +218,7 @@ def parse_segments(lines: list[str]) -> list[Segment]:
                 continue
 
         # Try to parse fenced block
-        fence = open_fence(lines, i)
+        fence = openers.at(i)
         if fence:
             new_segments, next_idx = _parse_fenced_block(lines, i, fence)
             segments.extend(new_segments)
@@ -222,7 +226,7 @@ def parse_segments(lines: list[str]) -> list[Segment]:
             continue
 
         # Collect plain text
-        text_lines, next_idx = _collect_plain_text(lines, i)
+        text_lines, next_idx = _collect_plain_text(lines, i, openers)
         if text_lines:
             segments.append(
                 Segment(
@@ -248,22 +252,75 @@ def parse_fence(line: str) -> Fence | None:
     return fence if fence and not fence.indent else None
 
 
-def open_fence(lines: list[str], i: int) -> Fence | None:
-    """Read lines[i] as the opener of a fenced block, if it opens one.
+class FenceOpeners:
+    """Tell which lines of a document open a fenced block.
 
     The fixer does not track list-item content columns, so it cannot tell a
     fence nested in a list item from an indented code line. A fence line
     indented up to three spaces opens a block as CommonMark says. One indented
     deeper, or by a tab, opens a block only when a closing fence with the very
-    same indentation follows: an unpaired indented `~~~~~~^^^` traceback line
-    stays text, while a fence pair in a nested list item stays protected.
+    same indentation follows, before the opener's block quote ends and before
+    any fence line indented up to three spaces: an unpaired indented
+    `~~~~~~^^^` traceback line stays text, and so does a stray indented fence
+    whose only match lies inside a later block, while a fence pair in a nested
+    list item stays protected.
+
+    Each line is read once, and the closer search is a lookup, so a document
+    of many unpaired indented fence lines is not rescanned for each of them.
     """
-    opener = _read_fence(lines[i])
-    if not opener or not opener.indent:
-        return opener
-    block, _ = find_fenced_block_end(lines, i, opener)
-    closer = _read_fence(block[-1]) if len(block) > 1 else None
-    return opener if closer and closer.closes(opener) else None
+
+    def __init__(self, lines: list[str]) -> None:
+        """Read every line of lines once and index the indented closers."""
+        self._fences = [_read_fence(line) for line in lines]
+        self._quote_ends = _next_index_below([quote_depth(line) for line in lines])
+        self._next_shallow = [len(lines)] * len(lines)
+        for i in reversed(range(len(lines) - 1)):
+            after = self._fences[i + 1]
+            shallow = after is not None and not after.indent
+            self._next_shallow[i] = i + 1 if shallow else self._next_shallow[i + 1]
+        # Bare indented fences by (quote depth, indent, char), in line order
+        positions: dict[tuple[int, str, str], list[int]] = {}
+        for i, fence in enumerate(self._fences):
+            if fence and fence.indent and fence.info is None:
+                key = (fence.quote_depth, fence.indent, fence.char)
+                positions.setdefault(key, []).append(i)
+        self._closers = {
+            key: (found, lengths, _next_index_above(lengths))
+            for key, found in positions.items()
+            for lengths in [[self._fences[i].length for i in found]]  # type: ignore[union-attr]
+        }
+
+    def at(self, i: int) -> Fence | None:
+        """Read line i as the opener of a fenced block, if it opens one."""
+        opener = self._fences[i]
+        if not opener or not opener.indent:
+            return opener
+        key = (opener.quote_depth, opener.indent, opener.char)
+        found, lengths, longer = self._closers.get(key, ([], [], []))
+        p = bisect_right(found, i)
+        # Closers between p and longer[p] are no longer than p's: skip them all
+        while p < len(found) and lengths[p] < opener.length:
+            p = longer[p]
+        bound = min(self._quote_ends[i], self._next_shallow[i])
+        return opener if p < len(found) and found[p] < bound else None
+
+
+def _next_index_below(values: list[int]) -> list[int]:
+    """For each index, the first later index holding a smaller value, else len."""
+    result = [len(values)] * len(values)
+    stack: list[int] = []
+    for i in reversed(range(len(values))):
+        while stack and values[stack[-1]] >= values[i]:
+            stack.pop()
+        if stack:
+            result[i] = stack[-1]
+        stack.append(i)
+    return result
+
+
+def _next_index_above(values: list[int]) -> list[int]:
+    """For each index, the first later index holding a larger value, else len."""
+    return _next_index_below([-value for value in values])
 
 
 def _read_fence(line: str) -> Fence | None:
@@ -282,9 +339,10 @@ def _read_fence(line: str) -> Fence | None:
 
 def iter_fence_state(lines: list[str]) -> Iterator[tuple[str, bool]]:
     """Yield each line with whether it opens, closes or lies inside a fenced block."""
+    openers = FenceOpeners(lines)
     i = 0
     while i < len(lines):
-        opener = open_fence(lines, i)
+        opener = openers.at(i)
         if not opener:
             yield lines[i], False
             i += 1
@@ -341,7 +399,7 @@ class Fence(NamedTuple):
     """A fence line: block-quote depth, marker character and length, info.
 
     ``indent`` is empty for the up to three spaces CommonMark allows, else the
-    deeper indentation verbatim (see ``open_fence``).
+    deeper indentation verbatim (see ``FenceOpeners``).
     """
 
     quote_depth: int
