@@ -24,7 +24,7 @@ from edify_markdown import process_file
 
 def main() -> int:
     """Process the markdown files named on stdin."""
-    files = [line.rstrip("\n") for line in sys.stdin if line.rstrip("\n")]
+    files = [name for name in map(_strip_terminator, sys.stdin) if name]
     errors: list[str] = []
     valid_files: list[Path] = []
     for name in files:
@@ -41,6 +41,11 @@ def main() -> int:
     for error in errors:
         print(error, file=sys.stderr)
     return 1 if errors else 0
+
+
+def _strip_terminator(line: str) -> str:
+    """Drop one trailing LF, then one trailing CR; spaces are part of a name."""
+    return line.removesuffix("\n").removesuffix("\r")
 
 
 if __name__ == "__main__":

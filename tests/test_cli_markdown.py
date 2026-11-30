@@ -91,6 +91,20 @@ def test_markdown_keeps_spaces_in_stdin_paths(
     assert filepath.read_text() == "## About `__init__.py`\n"
 
 
+def test_markdown_strips_crlf_from_stdin_paths(
+    tmp_path: Path,
+) -> None:
+    """Test: a CRLF-terminated path loses its carriage return."""
+    filepath = tmp_path / "crlf.md"
+    filepath.write_text("## About __init__.py\n")
+
+    result = run_script("crlf.md\r\n\r\n", cwd=tmp_path)
+
+    assert result.exit_code == 0
+    assert result.stderr == ""
+    assert filepath.read_text() == "## About `__init__.py`\n"
+
+
 def test_markdown_errors_on_non_md_file(
     tmp_path: Path,
 ) -> None:
