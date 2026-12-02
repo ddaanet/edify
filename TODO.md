@@ -1,15 +1,12 @@
 ## Remaining
 
-- Run /edify:release for the markdown fixer and plugin-dev sandbox deny commits
-  on `dev` (`git log main..dev`).
-- On the next markdown fixer change after that release: track list-item content
-  columns in `lib/edify_markdown/parsing.py` so fence indentation is judged
-  relative to its container (CommonMark §5.2), replacing the deep-fence pairing
-  rule in `FenceOpeners`. Open cases: a stray 4-space ```` ``` ```` pairs with a
-  later `    > ```python` opener in a list (its closer gets escaped), and
-  `>     > ```` inside a quoted `~~~` block ends that block's closer search.
-- After that release: drive the markdown fixer's pipeline test
-  (`test_full_pipeline_remark`) through `rumdl fmt` instead of remark, like the
-  other projects, and delete `package.json`, `.remarkrc.json`, the justfile's
-  remark guard and the `npm install` lines in README.md and CLAUDE.md. Recheck
-  that `fix_backtick_spaces`' double-backtick bail-out is still load-bearing.
+- Remove `fix_backtick_spaces`' double-backtick bail-out in
+  `lib/edify_markdown/list_fixes.py`: `_quote_span` already skips spans opening
+  with two backticks, and the bail-out stops an edge-spaced single span on the
+  same line from being quoted. Add a test for a line mixing the two.
+- When a real file is damaged by the fixer misjudging a fence's container: track
+  list-item content columns in `lib/edify_markdown/parsing.py` (CommonMark §5.2)
+  in place of the deep-fence pairing rule in `FenceOpeners`. Known cases: a
+  stray 4-space ```` ``` ```` in a list pairs with a later fence, whose block's
+  closer gets escaped, and `>     > ```` inside a quoted `~~~` block ends that
+  block's closer search.

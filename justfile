@@ -1,6 +1,6 @@
-# Dev tooling from uv.lock (`uv sync`) and package.json (`npm install`).
-# Every recipe puts `.venv/bin` and `node_modules/.bin` on PATH itself, so it
-# does not depend on direnv having loaded `.envrc`.
+# Dev tooling from uv.lock (`uv sync`).
+# Every recipe puts `.venv/bin` on PATH itself, so it does not depend on direnv
+# having loaded `.envrc`.
 
 import 'plugin-dev/release.just'
 import 'plugin-dev/gates.just'
@@ -9,9 +9,7 @@ import 'plugin-dev/gates.just'
 precommit: check-refs check-size check-frontmatter check-modes
     #!/usr/bin/env bash
     set -euo pipefail
-    export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
-    # remark-cli drives test_full_pipeline_remark, which skips without it.
-    command -v remark >/dev/null || { echo "precommit: remark not on PATH — run 'npm install'" >&2; exit 1; }
+    export PATH="$PWD/.venv/bin:$PATH"
     ruff check -q
     echo "ruff: lint clean"
     ruff format --check -q
@@ -38,5 +36,5 @@ format:
 test *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
-    export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
+    export PATH="$PWD/.venv/bin:$PATH"
     pytest "$@"

@@ -9,7 +9,7 @@
 # Build output and the dogfood plugin copy
 /dist/
 
-# Node.js
+# Node.js (leftover untracked node_modules/)
 /node_modules/
 
 # Python files

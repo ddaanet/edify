@@ -260,10 +260,10 @@ The one agent, `brainstorm-name`, is in `agents/`.
 
 ## Recipes
 
-Dev tooling comes from `uv sync` (rumdl, ruff, mypy, pytest, PyYAML) and
-`npm install` (remark-cli, which the markdown fixer's pipeline test drives). The
-release and check recipes come from the vendored `claude-plugin-dev` toolkit in
-`plugin-dev/` (`plugin-dev/README.md`); never edit that tree by hand.
+Dev tooling comes from `uv sync` (rumdl, which the markdown fixer's pipeline
+test drives, plus ruff, mypy, pytest, PyYAML). The release and check recipes
+come from the vendored `claude-plugin-dev` toolkit in `plugin-dev/`
+(`plugin-dev/README.md`); never edit that tree by hand.
 
 - `just precommit` — the toolkit's `check-refs`, `check-size`,
   `check-frontmatter` and `check-modes`, then ruff lint and format check, mypy,

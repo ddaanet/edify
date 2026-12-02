@@ -1,10 +1,3 @@
 ## Current task
 
-Releasing edify's markdown fixer and plugin-dev sandbox deny work from `dev` as
-a patch. The /edify:release cascade is complete through step 5: simplify (Sonnet
-and Opus rounds compared), the Fable, Codex astra, plugin-validator and
-skill-reviewer reviews, and four medium fix rounds; my human partner chose to
-ship with the deep-fence pairing gaps recorded in TODO.md. Preflight passed
-apart from the untracked `inbox/` briefs and `brief-gitmoji-commit-prefix.md`,
-which the release recipe ignores. First action: run `just release patch` alone,
-unsandboxed.
+Landing the fan-out batch on `dev`: https submodule urls, the pipeline test on `rumdl fmt` with the npm side removed, and the `dispatch`, `review` and `release` skill changes from the inbox briefs. Each commit gets a delegated `/code-review medium`, with high and medium findings fixed in their own commits. My human partner dropped the container-relative fence patch; its trigger is in `TODO.md`. First action: `git log --oneline origin/dev..dev`, then review any of those commits not yet reviewed, then take the bail-out removal in `TODO.md`.

@@ -5,7 +5,7 @@ fixture pairs (.input.md and .expected.md files). It validates:
 
 - FR-1: Preprocessor transformations match expected output
 - FR-2: Pass-through verification (unchanged content)
-- FR-3: Full pipeline integration (preprocessor + remark-cli)
+- FR-3: Full pipeline integration (preprocessor + rumdl fmt)
 - FR-4: Idempotency (re-processing produces identical output)
 
 Fixtures are discovered automatically from tests/fixtures/markdown/ directory.
@@ -13,9 +13,7 @@ The module includes helper functions for loading fixture pairs and directory
 validation tests to catch infrastructure issues early.
 """
 
-import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -195,64 +193,44 @@ def test_preprocessor_idempotency(fixture_name: str) -> None:
     )
 
 
-@pytest.mark.skipif(
-    not shutil.which("remark"),
-    reason="remark-cli not installed; skipping full pipeline test (FR-3)",
-)
 @pytest.mark.parametrize("fixture_name", _FIXTURE_NAMES)
-def test_full_pipeline_remark(fixture_name: str) -> None:
-    """Test full pipeline idempotency: (preprocessor → remark) twice.
+def test_full_pipeline_rumdl(fixture_name: str, tmp_path: Path) -> None:
+    """Test full pipeline idempotency: (preprocessor → rumdl fmt) twice.
 
     Validates FR-3: Full pipeline integration tests.
-    Runs preprocessor → remark, then preprocessor → remark again on the output.
-    The pipeline is idempotent when both passes produce identical results.
+    Runs preprocessor → rumdl fmt, then preprocessor → rumdl fmt again on the
+    output. The pipeline is idempotent when both passes produce identical
+    results.
 
-    Skips gracefully if remark-cli is not available.
+    rumdl runs with built-in defaults (--no-config) so no config file found on
+    the way up from the temp dir applies, and without a cache.
     """
-    # Load fixture pair
     input_lines, _ = load_fixture_pair(fixture_name)
+    tmp_file = tmp_path / "fixture.md"
+    rumdl_cmd = ["rumdl", "fmt", "--no-config", "--no-cache", str(tmp_file)]
 
-    # First full pipeline pass: preprocessor → remark
-    processed_lines = process_lines(input_lines)
+    tmp_file.write_text("".join(process_lines(input_lines)))
+    result = subprocess.run(rumdl_cmd, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, (
+        f"rumdl fmt failed for fixture {fixture_name}:\n"
+        f"Exit code: {result.returncode}\n"
+        f"stdout: {result.stdout}\n"
+        f"stderr: {result.stderr}"
+    )
+    first_pass = tmp_file.read_text()
 
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False) as tmp_file:
-        tmp_path = tmp_file.name
-        tmp_file.writelines(processed_lines)
+    tmp_file.write_text("".join(process_lines(first_pass.splitlines(keepends=True))))
+    result2 = subprocess.run(rumdl_cmd, capture_output=True, text=True, check=False)
+    assert result2.returncode == 0, (
+        f"rumdl fmt second pass failed for fixture {fixture_name}:\n"
+        f"Exit code: {result2.returncode}\n"
+        f"stdout: {result2.stdout}\n"
+        f"stderr: {result2.stderr}"
+    )
+    second_pass = tmp_file.read_text()
 
-    try:
-        tmp_file_path = Path(tmp_path)
-        remark_cmd = ["remark", "--rc-path", ".remarkrc.json", tmp_path, "--output"]
-
-        result = subprocess.run(remark_cmd, capture_output=True, text=True, check=False)
-        assert result.returncode == 0, (
-            f"remark-cli failed for fixture {fixture_name}:\n"
-            f"Exit code: {result.returncode}\n"
-            f"stdout: {result.stdout}\n"
-            f"stderr: {result.stderr}"
-        )
-
-        first_pass = tmp_file_path.read_text()
-
-        # Second full pipeline pass: preprocessor → remark on first output
-        second_processed = process_lines(first_pass.splitlines(keepends=True))
-        tmp_file_path.write_text("".join(second_processed))
-
-        result2 = subprocess.run(
-            remark_cmd, capture_output=True, text=True, check=False
-        )
-        assert result2.returncode == 0, (
-            f"remark-cli second pass failed for fixture {fixture_name}:\n"
-            f"Exit code: {result2.returncode}\n"
-            f"stderr: {result2.stderr}"
-        )
-
-        second_pass = tmp_file_path.read_text()
-        assert first_pass == second_pass, (
-            f"Full pipeline not idempotent for fixture {fixture_name}"
-        )
-
-    finally:
-        # Cleanup temporary file
-        tmp_file_path = Path(tmp_path)
-        if tmp_file_path.exists():
-            tmp_file_path.unlink()
+    assert first_pass == second_pass, (
+        f"Full pipeline not idempotent for fixture {fixture_name}:\n"
+        f"First pass: {first_pass!r}\n"
+        f"Second pass: {second_pass!r}"
+    )

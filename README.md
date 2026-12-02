@@ -50,7 +50,6 @@ config-file key below):
 
 ```bash
 uv sync         # rumdl, ruff, mypy, pytest into .venv
-npm install     # remark-cli, for the markdown fixer's pipeline test
 just precommit  # all checks
 just test       # tests only
 just format     # apply ruff fixes
