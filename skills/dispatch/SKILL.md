@@ -96,11 +96,12 @@ on a clean context, such as `brainstorm-name`.
 
 The full suite is the gate's to run, once, before the commit. A dispatched
 implementer or reviewer runs the test files it touches and its mutants against
-those files, and its prompt says so. The mutation step also runs the test files
-that exercise the subject, found by grep for the symbol name and, for a symbol
-no test names, for the public functions or commands that reach it: otherwise the
-mutant of a guard pinned in an untouched file survives, and the agent deletes a
-guard that is real. A flip in an unrelated suite surfaces at the gate, at the
+those files, and its prompt says so; a background commit review runs no mutants
+(`edify:review`). The mutation step also runs the test files that exercise the
+subject, found by grep for the symbol name. Before a surviving mutant counts as
+a dead guard, it also runs against the test files that name the public functions
+or commands reaching the symbol: a guard pinned only there is real, and the
+agent would delete it. A flip in an unrelated suite surfaces at the gate, at the
 cost of one extra round; an agent's full-suite run duplicates minutes the gate
 repeats on every slice.
 
