@@ -85,12 +85,14 @@ working directory. Bats tests with `set -e` and pre-set environment variables
 routinely mask a missing one; verify a directive by running it verbatim under
 `env -i` from an unrelated directory.
 
-The prompt opens with a load step, before the task: invoke the repository's
-recall skill against the task (`gitlore:recall` where gitlore is installed, with
-the line `gitlore: the memory store is at <absolute path>` pasted in), scan the
-installed skill descriptions for the moments the task contains, then load the
-selected memory bodies and skills in one batch. The reply names what was loaded,
-so an empty or bloated selection shows.
+The prompt to an agent that has the Skill tool opens with a load step, before
+the task: invoke the repository's recall skill against the task
+(`gitlore:recall` where gitlore is installed, with the line
+`gitlore: the memory store is at <absolute path>` pasted in), scan the installed
+skill descriptions for the moments the task contains, then load the selected
+memory bodies and skills in one batch. The reply names what was loaded, so an
+empty or bloated selection shows. Leave the step out of a dispatch that depends
+on a clean context, such as `brainstorm-name`.
 
 The full suite is the gate's to run, once, before the commit. A dispatched
 implementer or reviewer runs the test files it touches and its mutants against
