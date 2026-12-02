@@ -21,8 +21,12 @@ branches.
 ## The loop
 
 1. Right after a commit that adds, changes or deletes content lands, dispatch a
-   `/code-review medium` of that commit to an agent. The review sits on the
-   critical path, so it runs before the next slice starts.
+   `/code-review medium` of that commit to an agent. The review blocks: the
+   next slice starts after it returns. It may instead run in the background
+   while the next slice starts when that slice's planned file list shares no
+   file with `git show --name-only` of the reviewed commit. The review of a fix
+   commit and a red (test) review always block. A high or medium finding that
+   arrives after the next slice landed is still fixed in a commit of its own.
 2. Triage its findings (next section) before anything is fixed.
 3. Send out only the high and medium findings. The fix is a commit of its own.
 4. Review that fix commit the same way, and repeat until a pass returns only
