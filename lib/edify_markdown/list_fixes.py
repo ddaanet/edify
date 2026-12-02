@@ -342,7 +342,7 @@ def fix_backtick_spaces(lines: list[str]) -> list[str]:
         `` ` blah` `` → `` `" blah"` `` (leading space now visible)
         `` `code` `` → `` `code` `` (unchanged if no spaces)
 
-    Leaves spans delimited by two or more backticks alone.
+    Leaves spans delimited by, or holding, two or more backticks in a row alone.
     """
     return map_outside_wrapped(lines, _quote_spans)
 
@@ -355,10 +355,6 @@ def _quote_spans(text: str) -> str:
 def _quote_span(span: str) -> str:
     """Quote a single-backtick span's content when it has an edge space."""
     content = span[1:-1]
-    if (
-        not span.startswith("``")
-        and content
-        and (content[0] == " " or content[-1] == " ")
-    ):
+    if "``" not in span and content and (content[0] == " " or content[-1] == " "):
         return f'`"{content}"`'
     return span

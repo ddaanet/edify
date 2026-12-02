@@ -1,5 +1,7 @@
 """Tests for markdown module."""
 
+import pytest
+
 from tests.markdown_script import md
 
 escape_inline_backticks = md.escape_inline_backticks
@@ -196,6 +198,19 @@ def test_fix_backtick_spaces_quotes_beside_a_double_backtick_span() -> None:
     result = fix_backtick_spaces(["`` ` `` and `a ` text\n"])
     assert result == ['`` ` `` and `"a "` text\n']
     assert fix_backtick_spaces(result) == result
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Use ` `` ` as the delimiter.\n",
+        "Start fence with ` ``` ` and close ` ``` `.\n",
+        "stray ` tick, then `` x `` and ` y ` end\n",
+    ],
+)
+def test_fix_backtick_spaces_keeps_a_span_holding_a_backtick_run(line: str) -> None:
+    """The edge spaces around a backtick run are delimiter padding."""
+    assert process_lines([line]) == [line]
 
 
 def test_fix_backtick_spaces_via_segment_processing() -> None:
