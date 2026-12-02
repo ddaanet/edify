@@ -342,14 +342,9 @@ def fix_backtick_spaces(lines: list[str]) -> list[str]:
         `` ` blah` `` → `` `" blah"` `` (leading space now visible)
         `` `code` `` → `` `code` `` (unchanged if no spaces)
 
-    Skips escaped backticks (`` `` ``) to avoid processing them twice.
+    Leaves spans delimited by two or more backticks alone.
     """
-    quoted = map_outside_wrapped(lines, _quote_spans)
-    # A line holding escaped backticks was already processed; leave it as it is
-    return [
-        line if "`` " in line or " ``" in line else new
-        for line, new in zip(lines, quoted)
-    ]
+    return map_outside_wrapped(lines, _quote_spans)
 
 
 def _quote_spans(text: str) -> str:

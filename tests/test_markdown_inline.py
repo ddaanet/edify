@@ -191,6 +191,13 @@ def test_fix_backtick_spaces_skips_code_without_spaces() -> None:
     assert result == [expected]
 
 
+def test_fix_backtick_spaces_quotes_beside_a_double_backtick_span() -> None:
+    """A double-backtick span is kept; a single one beside it is quoted."""
+    result = fix_backtick_spaces(["`` ` `` and `a ` text\n"])
+    assert result == ['`` ` `` and `"a "` text\n']
+    assert fix_backtick_spaces(result) == result
+
+
 def test_fix_backtick_spaces_via_segment_processing() -> None:
     """Test 17: Apply via segment-aware processing.
 
