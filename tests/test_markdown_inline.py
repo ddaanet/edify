@@ -193,23 +193,17 @@ def test_fix_backtick_spaces_skips_code_without_spaces() -> None:
     assert result == [expected]
 
 
-def test_fix_backtick_spaces_quotes_beside_a_double_backtick_span() -> None:
-    """A double-backtick span is kept; a single one beside it is quoted."""
-    result = fix_backtick_spaces(["`` ` `` and `a ` text\n"])
-    assert result == ['`` ` `` and `"a "` text\n']
-    assert fix_backtick_spaces(result) == result
-
-
 @pytest.mark.parametrize(
     "line",
     [
         "Use ` `` ` as the delimiter.\n",
         "Start fence with ` ``` ` and close ` ``` `.\n",
         "stray ` tick, then `` x `` and ` y ` end\n",
+        "- Regex-insert `→ \\`slug\\`` after `**name**` on first line\n",
     ],
 )
-def test_fix_backtick_spaces_keeps_a_span_holding_a_backtick_run(line: str) -> None:
-    """The edge spaces around a backtick run are delimiter padding."""
+def test_fix_backtick_spaces_skips_a_line_with_a_spaced_backtick_run(line: str) -> None:
+    """Edge spaces there are delimiter padding, or prose between mispaired ticks."""
     assert process_lines([line]) == [line]
 
 
