@@ -79,15 +79,14 @@ user-visible capability lands or an installed setup changes (a file path or
 shape, a hook or command name); `patch` otherwise; `major` only when the user
 named it. Run `just release <bump>` alone in its Bash call, with no `cd` prefix
 and no `MARKETPLACE_DIR=` prefix. In `/ddaa:preflight`'s report, ` M memory` in
-the status is not a block; any other dirty path is one, bar the files named
-next.
+the status is not a block; any other dirty path is one.
 
 **In claude-plugin-dev, or with `plugin-dev/VERSION` 0.17.1 or later**, before
 `just release` drop the release entry from `TODO.md` and bring `TASK.md` to its
 post-release state, leaving both uncommitted: the release commit takes them as
-they are. A modified or deleted root `TASK.md` or `TODO.md` is then not a block
-in preflight's report. If the release fails before its commit, put the release
-back in the files.
+they are, and preflight's report of a modified or deleted root `TASK.md` or
+`TODO.md` is then not a block either. If the release fails before its commit,
+put the release back in the files.
 
 **In claude-plugin-dev, or a plugin whose `plugin-dev/VERSION` is 0.16.0 or
 later**, every step runs on `dev` and the release moves `main` itself:

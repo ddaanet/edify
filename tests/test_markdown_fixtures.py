@@ -201,36 +201,37 @@ def test_full_pipeline_rumdl(fixture_name: str, tmp_path: Path) -> None:
     Runs preprocessor → rumdl fmt, then preprocessor → rumdl fmt again on the
     output. The pipeline is idempotent when both passes produce identical
     results.
-
-    rumdl runs with built-in defaults (--no-config) so no config file found on
-    the way up from the temp dir applies, and without a cache.
     """
     input_lines, _ = load_fixture_pair(fixture_name)
     tmp_file = tmp_path / "fixture.md"
-    rumdl_cmd = ["rumdl", "fmt", "--no-config", "--no-cache", str(tmp_file)]
 
-    tmp_file.write_text("".join(process_lines(input_lines)))
-    result = subprocess.run(rumdl_cmd, capture_output=True, text=True, check=False)
-    assert result.returncode == 0, (
-        f"rumdl fmt failed for fixture {fixture_name}:\n"
-        f"Exit code: {result.returncode}\n"
-        f"stdout: {result.stdout}\n"
-        f"stderr: {result.stderr}"
-    )
-    first_pass = tmp_file.read_text()
-
-    tmp_file.write_text("".join(process_lines(first_pass.splitlines(keepends=True))))
-    result2 = subprocess.run(rumdl_cmd, capture_output=True, text=True, check=False)
-    assert result2.returncode == 0, (
-        f"rumdl fmt second pass failed for fixture {fixture_name}:\n"
-        f"Exit code: {result2.returncode}\n"
-        f"stdout: {result2.stdout}\n"
-        f"stderr: {result2.stderr}"
-    )
-    second_pass = tmp_file.read_text()
+    first_pass = _pipeline_pass(tmp_file, input_lines)
+    second_pass = _pipeline_pass(tmp_file, first_pass.splitlines(keepends=True))
 
     assert first_pass == second_pass, (
         f"Full pipeline not idempotent for fixture {fixture_name}:\n"
         f"First pass: {first_pass!r}\n"
         f"Second pass: {second_pass!r}"
     )
+
+
+def _pipeline_pass(path: Path, lines: list[str]) -> str:
+    """Run preprocessor → rumdl fmt on lines, through path, and return the text.
+
+    rumdl runs with built-in defaults (--no-config) so no config file found on
+    the way up from the temp dir applies, and without a cache.
+    """
+    path.write_text("".join(process_lines(lines)))
+    result = subprocess.run(
+        ["rumdl", "fmt", "--no-config", "--no-cache", str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, (
+        f"rumdl fmt failed:\n"
+        f"Exit code: {result.returncode}\n"
+        f"stdout: {result.stdout}\n"
+        f"stderr: {result.stderr}"
+    )
+    return path.read_text()
