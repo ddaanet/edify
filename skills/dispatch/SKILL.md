@@ -85,10 +85,20 @@ working directory. Bats tests with `set -e` and pre-set environment variables
 routinely mask a missing one; verify a directive by running it verbatim under
 `env -i` from an unrelated directory.
 
+The prompt opens with a load step, before the task: invoke the repository's
+recall skill against the task (`gitlore:recall` where gitlore is installed, with
+the line `gitlore: the memory store is at <absolute path>` pasted in), scan the
+installed skill descriptions for the moments the task contains, then load the
+selected memory bodies and skills in one batch. The reply names what was loaded,
+so an empty or bloated selection shows.
+
 The full suite is the gate's to run, once, before the commit. A dispatched
 implementer or reviewer runs the test files it touches and its mutants against
-those files, and its prompt says so. A flip in an unrelated suite surfaces at
-the gate, at the cost of one extra round; an agent's full-suite run duplicates
+those files, and its prompt says so. The mutation step also runs the test files
+that exercise the subject, found by grep for the function or symbol name:
+otherwise the mutant of a guard pinned in an untouched file survives, and the
+agent deletes a guard that is real. A flip in an unrelated suite surfaces at the
+gate, at the cost of one extra round; an agent's full-suite run duplicates
 minutes the gate repeats on every slice.
 
 Launch a gate near the Bash tool's 10-minute cap with `run_in_background: true`.
