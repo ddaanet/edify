@@ -24,10 +24,13 @@ branches.
    `/code-review medium` of that commit to an agent. The review blocks: the
    next slice starts after it returns. It may instead run in the background
    while the next slice starts when that slice's planned file list shares no
-   file with `git show --name-only` of the reviewed commit. The review of a fix
-   commit and a red (test) review always block. A high or medium finding from a
-   background review waits until the slice in progress is committed, and is then
-   fixed in a commit of its own before another slice starts.
+   file with `git show --name-only` of any commit whose review is still
+   running, the one just landed included. A background review's prompt says it
+   edits nothing in the working tree and runs no mutants there; a review that
+   needs mutants in the tree blocks. The review of a fix commit and a red (test)
+   review always block. A high or medium finding from a background review waits
+   until the slice in progress is committed, and is then fixed in a commit of
+   its own before another slice starts.
 2. Triage its findings (next section) before anything is fixed.
 3. Send out only the high and medium findings. The fix is a commit of its own.
 4. Review that fix commit the same way, and repeat until a pass returns only

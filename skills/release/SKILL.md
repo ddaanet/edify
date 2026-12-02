@@ -85,8 +85,8 @@ the status is not a block; any other dirty path is one.
 `just release` drop the release entry from `TODO.md` and bring `TASK.md` to its
 post-release state, leaving both uncommitted: the release commit takes them as
 they are, and preflight's report of a modified or deleted root `TASK.md` or
-`TODO.md` is then not a block either. If the release fails before its commit,
-put the release back in the files.
+`TODO.md` is then not a block either. If preflight blocks or the ritual stops
+before the release commit, put the release back in the files.
 
 **In claude-plugin-dev, or a plugin whose `plugin-dev/VERSION` is 0.16.0 or
 later**, every step runs on `dev` and the release moves `main` itself:

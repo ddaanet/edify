@@ -44,17 +44,25 @@ root: `.claude-plugin/plugin.json`, `skills/`, `agents/`, and `bin/` with the
 `lib/` package the markdown fixer imports.
 
 - Skill `release` is the release cascade. It owns the branch switches the
-  cascade needs and the boundary between a release and ordinary work.
+  cascade needs and the boundary between a release and ordinary work. The
+  `TODO.md` and `TASK.md` edits for the release ride the release commit and stay
+  uncommitted until then; if preflight blocks or the ritual stops first, they
+  are put back.
 - Skill `review` is the per-commit loop. It states where a fix goes: back to the
   reviewer by message while that reviewer's context is under about 150k tokens,
   otherwise to a fresh agent; a release fix goes to fresh agents partitioned by
   file, since the release reviewers cannot take a fix. A review fix is its own
-  commit, never an amend.
+  commit, never an amend. A commit review may run in the background while the
+  next slice starts, when that slice's planned files share none with any commit
+  whose review is still running and the review's prompt forbids it to edit the
+  working tree or run mutants there; fix-commit and red reviews always block.
 - Skill `dispatch` holds the dispatch rules, a decision table for model tiering,
   and `references/` nodes with facts about Claude Code's subagent and
   background-task behaviour (approval, nested spawning, handback of named
   agents, notification quirks, the absence of a duration cap on a background
-  shell).
+  shell). An agent's prompt opens with a load step, before the task: recall and
+  the installed skills' moments, loaded in one batch, with the reply naming what
+  was loaded; a dispatch that depends on a clean context leaves it out.
 - Skill `markdown` names the moment (agent-produced markdown with keyword lists
   lacking bullets, mis-quoted backticks or fence markers) and runs
   `edify-markdown` by name (the plugin's `bin/` is on PATH) on the files just

@@ -97,11 +97,12 @@ on a clean context, such as `brainstorm-name`.
 The full suite is the gate's to run, once, before the commit. A dispatched
 implementer or reviewer runs the test files it touches and its mutants against
 those files, and its prompt says so. The mutation step also runs the test files
-that exercise the subject, found by grep for the function or symbol name:
-otherwise the mutant of a guard pinned in an untouched file survives, and the
-agent deletes a guard that is real. A flip in an unrelated suite surfaces at the
-gate, at the cost of one extra round; an agent's full-suite run duplicates
-minutes the gate repeats on every slice.
+that exercise the subject, found by grep for the symbol name and, for a symbol
+no test names, for the public functions or commands that reach it: otherwise the
+mutant of a guard pinned in an untouched file survives, and the agent deletes a
+guard that is real. A flip in an unrelated suite surfaces at the gate, at the
+cost of one extra round; an agent's full-suite run duplicates minutes the gate
+repeats on every slice.
 
 Launch a gate near the Bash tool's 10-minute cap with `run_in_background: true`.
 The dispatched agent receives its task-notification: tell it to wait for that
