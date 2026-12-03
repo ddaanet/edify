@@ -85,11 +85,25 @@ working directory. Bats tests with `set -e` and pre-set environment variables
 routinely mask a missing one; verify a directive by running it verbatim under
 `env -i` from an unrelated directory.
 
+The prompt to an agent that has the Skill tool opens with a load step, before
+the task: invoke the repository's recall skill against the task
+(`gitlore:recall` where gitlore is installed, with the line
+`gitlore: the memory store is at <absolute path>` pasted in), scan the installed
+skill descriptions for the moments the task contains, then load the selected
+memory bodies and skills in one batch. The reply names what was loaded, so an
+empty or bloated selection shows. Leave the step out of a dispatch that depends
+on a clean context, such as `brainstorm-name`.
+
 The full suite is the gate's to run, once, before the commit. A dispatched
 implementer or reviewer runs the test files it touches and its mutants against
-those files, and its prompt says so. A flip in an unrelated suite surfaces at
-the gate, at the cost of one extra round; an agent's full-suite run duplicates
-minutes the gate repeats on every slice.
+those files, and its prompt says so; a background commit review runs no mutants
+(`edify:review`). The mutation step also runs the test files that exercise the
+subject, found by grep for the symbol name. Before a surviving mutant counts as
+a dead guard, it also runs against the test files that name the public functions
+or commands reaching the symbol: a guard pinned only there is real, and the
+agent would delete it. A flip in an unrelated suite surfaces at the gate, at the
+cost of one extra round; an agent's full-suite run duplicates minutes the gate
+repeats on every slice.
 
 Launch a gate near the Bash tool's 10-minute cap with `run_in_background: true`.
 The dispatched agent receives its task-notification: tell it to wait for that

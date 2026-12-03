@@ -37,8 +37,7 @@ all of them.
 
   ```bash
   companion="$(ls -d ~/.claude/plugins/cache/openai-codex/codex/*/scripts/codex-companion.mjs | sort -V | tail -n 1)"
-  model="$(jq -r '.models[] | .slug // .id' ~/.codex/models_cache.json | grep astra | head -n 1)"
-  node "$companion" adversarial-review --wait --base main --model "$model" "$(cat .claude/review-focus.md)"
+  node "$companion" adversarial-review --wait --base main --model gpt-6-astra "$(cat .claude/review-focus.md)"
   ```
 
   Its findings arrive in the background task's output. Delete
@@ -81,6 +80,13 @@ shape, a hook or command name); `patch` otherwise; `major` only when the user
 named it. Run `just release <bump>` alone in its Bash call, with no `cd` prefix
 and no `MARKETPLACE_DIR=` prefix. In `/ddaa:preflight`'s report, ` M memory` in
 the status is not a block; any other dirty path is one.
+
+**In claude-plugin-dev, or with `plugin-dev/VERSION` 0.17.1 or later**, before
+`just release` drop the release entry from `TODO.md` and bring `TASK.md` to its
+post-release state, leaving both uncommitted: the release commit takes them as
+they are, and preflight's report of a modified or deleted root `TASK.md` or
+`TODO.md` is then not a block either. If preflight blocks or the ritual stops
+before the release commit, put the release back in the files.
 
 **In claude-plugin-dev, or a plugin whose `plugin-dev/VERSION` is 0.16.0 or
 later**, every step runs on `dev` and the release moves `main` itself:
