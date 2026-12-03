@@ -28,8 +28,9 @@ Constraints on the delegating layer:
 - **A skill's approval gate comes back as the delegate's final message.** The
   delegate stops there; the answer goes back by `SendMessage` to the same agent,
   which continues with its context intact. A new `Agent` call restarts the skill
-  from nothing. At the end of a phase, or near the context stop, a fresh
-  delegate takes the answer and the committed Resume section instead.
+  from nothing. At the end of a phase, or near the context stop, have the old
+  delegate write and commit its Resume section, then give that and the answer to
+  a fresh one.
 - **Launch it without `name`.** A named delegate is a teammate, and its
   dispatches' `SubagentHandback` never reaches it: see
   `cc-named-delegate-handback-lost.md`.
