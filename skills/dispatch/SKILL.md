@@ -86,9 +86,9 @@ unrelated directory.
 
 Every Bash call in a subagent starts with `cd "<dir>" &&`: a bare call runs
 wherever the main session is at that moment. A command that relies on
-`sandbox.excludedCommands`, such as `just release`, also needs the main session
-in that directory, because a `cd` that changes directory keeps the call
-sandboxed.
+`sandbox.excludedCommands`, such as `just release`, takes the path unquoted and
+nothing else in the call, `cd <dir> && just release <bump>`, with the main
+session already in that directory. Otherwise the call stays sandboxed.
 
 The prompt to an agent that has the Skill tool opens with a load step, before
 the task: invoke the repository's recall skill against the task
