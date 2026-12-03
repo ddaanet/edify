@@ -1,6 +1,5 @@
 ## Open decisions
 
-- macOS token-counter key: `bin/edify-count-tokens` reads only `~/.config/edify/config.toml` (or `$XDG_CONFIG_HOME`), while the retired CLI kept the key under `~/Library/Application Support/edify/`, and the error does not name the old location. Add one README line telling macOS users to move the file? Proposed: yes, with no fallback in the code. Evidence: `inbox/2026-11-20-brief-token-counter-config-path-macos.md`.
 - Release review slicing: the size at which `edify:release` splits its Fable review by file, and how it slices. Evidence: `inbox/2026-11-18-brief-release-review-slicing.md`.
 - Umbrella rename: whether and when this plugin becomes `drill` and `ddaanet/edify` a meta-plugin. Plan and constraints: `inbox/brief-edify-umbrella-rename.md`.
 - Stale memory fact: `memory/feedback-build-delegate-legs.md` is filed under `/build`, which no longer exists. Proposed: move its rule about never stopping a delegate with a live dispatch into `edify:dispatch`, then delete the file.
