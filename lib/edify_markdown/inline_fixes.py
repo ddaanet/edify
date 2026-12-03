@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterator
 from re import Match
 from typing import Final
 
-from edify_markdown.parsing import iter_fence_state, parse_fence, strip_quote
+from edify_markdown.parsing import iter_fence_state, strip_quote
 
 
 def fix_dunder_references(line: str) -> str:
@@ -231,11 +231,13 @@ def split_wrapped_spans(lines: list[str]) -> list[list[tuple[str, bool]]]:
 def _paragraphs(lines: list[str]) -> Iterator[list[str]]:
     """Group lines into runs a code span may wrap across."""
     group: list[str] = []
-    for line in lines:
-        if group and _breaks_paragraph(group, line):
+    after_fenced = False
+    for line, fenced in iter_fence_state(lines):
+        if group and (fenced or after_fenced or _breaks_paragraph(group, line)):
             yield group
             group = []
         group.append(line)
+        after_fenced = fenced
     if group:
         yield group
 
@@ -249,8 +251,6 @@ def _breaks_paragraph(group: list[str], line: str) -> bool:
     """
     previous_depth, previous_content = strip_quote(group[-1])
     depth, content = strip_quote(line)
-    if parse_fence(group[-1]) or parse_fence(line):
-        return True
     if not previous_content.strip() or not content.strip():
         return True
     if _SINGLE_LINE_BLOCK.match(previous_content) or _INTERRUPTER.match(content):

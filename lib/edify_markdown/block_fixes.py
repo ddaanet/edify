@@ -5,7 +5,7 @@ Handles nesting of markdown blocks containing inner fence markers.
 
 from __future__ import annotations
 
-from edify_markdown.parsing import find_fenced_block_end, parse_fence
+from edify_markdown.parsing import Container, find_block_end, read_line
 
 
 def _has_inner_fence_in_block(
@@ -68,10 +68,12 @@ def fix_markdown_code_blocks(lines: list[str]) -> list[str]:
     block, bare ``` or tilde, is copied whole: no fence opens inside it.
     """
     result = []
+    containers: tuple[Container, ...] = ()
     i = 0
 
     while i < len(lines):
         line = lines[i]
+        containers, fence = read_line(line, containers)
         stripped = line.strip()
 
         if stripped.startswith("```") and len(stripped) > 3:
@@ -113,10 +115,10 @@ def fix_markdown_code_blocks(lines: list[str]) -> list[str]:
             continue
 
         # Any other block's content is literal: no fence opens inside it
-        fence = parse_fence(line)
-        if fence:
-            block, i = find_fenced_block_end(lines, i, fence)
-            result.extend(block)
+        if fence and not fence.deep:
+            end = find_block_end(lines, i, fence).end
+            result.extend(lines[i:end])
+            i = end
             continue
 
         result.append(line)

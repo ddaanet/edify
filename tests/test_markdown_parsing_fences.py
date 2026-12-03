@@ -28,9 +28,13 @@ def test_block_after_closed_tilde_block_stays_protected(text: str) -> None:
 def test_info_string_fence_inside_block_does_not_nest() -> None:
     """`~~~python` inside a `~~~text` block is content; the bare `~~~` closes it."""
     lines = ["~~~text\n", "~~~python\n", "~~~\n", "after\n"]
-    opener = parsing.parse_fence(lines[0])
-    block, end = parsing.find_fenced_block_end(lines, 0, opener)
-    assert (block, end) == (lines[:3], 3)
+    assert _block_ends(lines) == {0: 3}
+
+
+def _block_ends(lines: list[str]) -> dict[int, int]:
+    """Map the first line of each fenced block to the index after its last."""
+    blocks = parsing.find_fenced_blocks(lines)
+    return {start: block.end for start, block in blocks.items()}
 
 
 def test_fence_indented_four_spaces_is_not_a_fence() -> None:
@@ -71,14 +75,13 @@ def test_fence_indented_four_spaces_is_not_a_fence() -> None:
 )
 def test_fence_indentation_limit(line: str, *, is_fence: bool) -> None:
     """Up to three spaces of indentation open a fence, after any quote marker."""
-    assert (parsing.parse_fence(line) is not None) == is_fence
+    assert bool(_block_ends([line])) == is_fence
 
 
 def test_closing_fence_indentation_limit() -> None:
     """A bare fence indented four spaces is content, not the closer."""
     lines = ["~~~\n", "    ~~~\n", "~~~\n"]
-    opener = parsing.parse_fence(lines[0])
-    assert parsing.find_fenced_block_end(lines, 0, opener) == (lines, 3)
+    assert _block_ends(lines) == {0: 3}
 
 
 def test_repaired_markdown_block_keeps_later_text_processable() -> None:
@@ -129,17 +132,17 @@ def test_unpaired_indented_fences_are_read_a_linear_number_of_times(
 ) -> None:
     """Each unpaired indented fence line does not rescan the rest of the file."""
     calls = 0
-    read_fence = parsing._read_fence
+    expand = parsing._expand
 
     def counting(line: str) -> object:
         nonlocal calls
         calls += 1
-        return read_fence(line)
+        return expand(line)
 
-    monkeypatch.setattr(parsing, "_read_fence", counting)
+    monkeypatch.setattr(parsing, "_expand", counting)
     lines = ["    ~~~~~~^^^\n", "text\n"] * 1000
     process_lines(lines)
-    assert calls < 20 * len(lines)
+    assert len(lines) <= calls < 20 * len(lines)
 
 
 @pytest.mark.parametrize(
@@ -156,13 +159,44 @@ def test_unpaired_indented_fences_are_read_a_linear_number_of_times(
         # Nor does one past a fence line indented up to three spaces
         (["    ~~~\n", "~~~python\n", "    ~~~\n"], False),
         (["    ~~~\n", "> ```\n", "    ~~~\n"], False),
+        # Four columns past an item's content, the closer must be in that item
+        (["-     ~~~\n", "      ~~~\n"], False),
     ],
 )
 def test_indented_fence_opens_only_when_closed(
     lines: list[str], *, opens: bool
 ) -> None:
     """An indented fence opens a block only when a bare closer pairs with it."""
-    assert (parsing.FenceOpeners(lines).at(0) is not None) == opens
+    assert (0 in _block_ends(lines)) == opens
+
+
+@pytest.mark.parametrize(
+    ("lines", "ends"),
+    [
+        (["- a\n", "      ~~~\n", "      ~~~\n"], {1: 3}),
+        (["- a\n", "      ~~~\n", "b\n", "      ~~~\n"], {}),
+        (["- a\n", "      ~~~\n", "- b\n", "      ~~~\n"], {}),
+    ],
+)
+def test_fence_indented_four_in_a_list_item_pairs_within_it(
+    lines: list[str], ends: dict[int, int]
+) -> None:
+    """Four columns past an item's content, a pair is a block in that item only."""
+    assert _block_ends(lines) == ends
+
+
+@pytest.mark.parametrize(
+    ("lines", "ends"),
+    [
+        # A pair inside an indented pair is its content
+        (["    ~~~\n", "    ```\n", "    ```\n", "    ~~~\n"], {0: 4}),
+        # A thematic break opens no list item, so the fence is at column four
+        (["* * *\n", "    ~~~\n"], {}),
+    ],
+)
+def test_indented_fence_outside_a_list(lines: list[str], ends: dict[int, int]) -> None:
+    """Outside any list item, only the outermost indented pair is a block."""
+    assert _block_ends(lines) == ends
 
 
 def test_indented_fence_does_not_pair_inside_a_later_block() -> None:
@@ -208,4 +242,75 @@ def test_indented_fence_does_not_pair_inside_a_later_block() -> None:
 def test_quoted_fence_indented_four_does_not_end_indented_block(text: str) -> None:
     """A `>` fence line indented four spaces is no barrier: it is block content."""
     lines = text.splitlines(keepends=True)
+    assert process_lines(lines) == lines
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # The unclosed fence of the first item ends with that item
+        "- a\n\n    ```\n\n- b\n\n    ```\n    ✅ one\n    ✅ two\n    ```\n",
+        "1. a\n\n    ```\n\n2. b\n\n    > ```python\n    > ✅ one\n    > ```\n\n"
+        "    ```\n    ✅ one\n    ✅ two\n    ```\n",
+        # A quoted line inside a quoted block's item is the block's content
+        "> 1. Example:\n>\n>     ~~~\n>     > ```\n>     echo ` x `\n>     ~~~\n",
+    ],
+)
+def test_fence_belongs_to_its_list_item(text: str) -> None:
+    """A fence is read from its item's content column and ends with the item."""
+    lines = text.splitlines(keepends=True)
+    assert process_lines(lines) == lines
+
+
+def test_fence_on_list_marker_line_opens_a_block() -> None:
+    """`- ```bash` opens a block in the item, closed at the content column."""
+    lines = ["- ```bash\n", "  echo ` x `\n", "  ```\n", "\n", "Text ` y ` z.\n"]
+    assert process_lines(lines) == [*lines[:4], 'Text `" y "` z.\n']
+
+
+def test_nested_markdown_block_in_a_list_item_is_read_from_its_column() -> None:
+    """A ```markdown block's fence lines stay, and its content is fixed in place."""
+    lines = [
+        "- a\n",
+        "  - b\n",
+        "\n",
+        "    ```markdown\n",
+        "    ` y `\n",
+        "    ~~~\n",
+        "    ` z `\n",
+        "     ~~~\n",
+        "    ```\n",
+    ]
+    assert process_lines(lines) == [*lines[:4], '    `" y "`\n', *lines[5:]]
+
+
+def test_inline_code_after_a_list_marker_opens_no_block() -> None:
+    """A backtick run whose line holds more backticks is code in the item's text."""
+    lines = ["- ```x``` is code\n", "  Text ` y ` z.\n"]
+    assert process_lines(lines) == [lines[0], '  Text `" y "` z.\n']
+
+
+def test_last_line_of_an_unclosed_markdown_block_is_content() -> None:
+    """The last line is fixed with the lines before it, not as a closing fence."""
+    lines = ["```markdown\n", "**File:** a\n", "**Model:** b\n"]
+    assert process_lines(lines) == [
+        lines[0],
+        "- **File:** a\n",
+        "- **Model:** b\n",
+    ]
+
+
+def test_block_after_a_fence_in_a_list_item_reads_from_the_item() -> None:
+    """The nesting repair skips a bare block nested in a list item whole."""
+    lines = [
+        "- a\n",
+        "  - b\n",
+        "\n",
+        "    ~~~\n",
+        "    ```python\n",
+        "    ```text\n",
+        "    ```\n",
+        "    ```\n",
+        "    ~~~\n",
+    ]
     assert process_lines(lines) == lines
