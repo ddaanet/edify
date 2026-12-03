@@ -150,6 +150,7 @@ def test_fix_markdown_code_blocks_handles_multiple_blocks() -> None:
         "```bash\nls\n```\n\nOutput:\n\n```\nout\n```\n",
         "1. Run:\n\n   ```bash\n   ls\n   ```\n\n"
         "   Output:\n\n   ```\n   out\n   ```\n",
+        "1. Run\n   ```bash\n   ls\n   ```\n   Output\n   ```\n   out\n   ```\n2. Go\n",
         "```bash\nls\n```\n\nOutput:\n\n```\nout\n```\n\nThen:\n\n```\nmore\n```\n",
         # No blank line sets the text off from the blocks
         "```python\ndef f():\n```\nOutput:\n```\nout\n```\nDone.\n",
@@ -183,6 +184,10 @@ def test_fix_markdown_code_blocks_keeps_consecutive_blocks_apart(text: str) -> N
         "```python\nx\n```\nMore.\n",
         # A quoted fence closes nothing outside its quote
         "> a\n> ```\n\n```python\nx\n```\nMore.\n",
+        # An inner block in a list item is in another column than the outer one
+        "## Steps\n1. Install\n   ```\n   npm i\n   ```\n2. Done\n",
+        "- a\n  ```\n  x\n  ```\n- b\n",
+        "1. Test\n   ```\n   pytest\n   ```\n2. Push\n   ```\n   git push\n   ```\n",
     ],
 )
 def test_fix_markdown_code_blocks_nests_bare_and_labelled_blocks(content: str) -> None:
@@ -198,6 +203,19 @@ def test_fix_markdown_code_blocks_outgrows_a_longer_inner_fence() -> None:
     content = ["````text\n", "```\n", "````\n"]
     lines = ["```markdown\n", *content, "```\n"]
     expected = ["`````markdown\n", *content, "`````\n"]
+    assert fix_markdown_code_blocks(lines) == expected
+
+
+@pytest.mark.parametrize(("closer", "repaired"), [("```", "````"), ("`````", "``````")])
+def test_fix_markdown_code_blocks_never_shortens_the_outer_fences(
+    closer: str, repaired: str
+) -> None:
+    """Around quoted fences, both outer fences end up longer than they were."""
+    content = ["> **Note:** run this\n", ">\n", "> ```bash\n", "> x\n", "> ```\n"]
+    content += ["\n", "More text.\n"]
+    rest = ["\n", "after\n"]
+    lines = ["```markdown\n", *content, f"{closer}\n", *rest]
+    expected = [f"{repaired}markdown\n", *content, f"{repaired}\n", *rest]
     assert fix_markdown_code_blocks(lines) == expected
 
 

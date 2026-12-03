@@ -62,10 +62,13 @@ def _find_nesting_end(
     """Find where the block opened at start_idx ends, inner blocks included.
 
     An inner fence with an info string opens an inner block, and a bare one
-    closes the innermost block. A bare one closes the outer block instead when
-    it is indented like its opener and the innermost one's is not. Outside any
-    inner block, a bare fence opens one if ``_opens_inner_block`` says so. A
-    fence that could not close the innermost block is content.
+    closes the innermost block. Outside any inner block, a bare fence opens one
+    if ``_opens_inner_block`` says so. A fence that could not close the
+    innermost block is content.
+
+    Only a bare fence indented like the outer opener closes the outer block. It
+    does so even inside an inner block, if that one's opener is indented
+    otherwise. Outside any inner block, a bare fence indented otherwise opens one.
 
     Returns:
         (index after the closer, None if the nesting never closes, index after
@@ -78,7 +81,10 @@ def _find_nesting_end(
             return None, i
         if not fence or not _may_close(fence, unclosed[-1]):
             continue
-        if fence.info or (len(unclosed) == 1 and _opens_inner_block(lines, i, opener)):
+        if fence.info or (
+            len(unclosed) == 1
+            and (fence.prefix != opener.prefix or _opens_inner_block(lines, i, opener))
+        ):
             unclosed.append(fence)
             continue
         innermost = unclosed.pop()
@@ -100,6 +106,7 @@ def _may_close(fence: Fence, opener: Fence) -> bool:
 def _opens_inner_block(lines: list[str], i: int, opener: Fence) -> bool:
     """Tell whether the bare fence at i opens a block inside the outer one.
 
+    The fence is indented like the outer opener, so its column tells nothing.
     CommonMark has it close the outer block, and valid input is full of blocks
     followed by text and a bare block. So it opens one only when it does not
     look like a closer, the next fence is bare, and either of these holds:
@@ -137,7 +144,11 @@ def _looks_like_closer(lines: list[str], i: int) -> bool:
 
 
 def _nest_block(block_lines: list[str], opener: Fence) -> list[str]:
-    """Make the block's fences longer than any in it, if it holds a ``` block."""
+    """Lengthen the block's fences if it holds a ``` block.
+
+    They become longer than they were and than any inner fence that could close
+    the block, which a quoted one could not.
+    """
     content = block_lines[1:-1]
     inner = find_fenced_blocks(content, opener.containers).values()
     if not any(
@@ -147,6 +158,6 @@ def _nest_block(block_lines: list[str], opener: Fence) -> list[str]:
         for block in inner
     ):
         return block_lines
-    runs = (len(line) - len(line.lstrip("`")) for line in map(str.strip, content))
+    runs = (len(line) - len(line.lstrip("`")) for line in map(str.strip, block_lines))
     marker = "`" * (max(runs) + 1)
     return [f"{marker}{opener.info}\n", *content, f"{marker}\n"]
