@@ -157,7 +157,7 @@ the full JSONL conversation and overflows the context window.
   `Nothing was sent: the agent that spawned you is no longer running.`, or
   before naming an agent that dispatches.
 - `references/cc-nested-subagent-spawning.md`: read before handing a dispatching
-  skill to a delegate agent.
+  skill to a delegate agent, or stopping a delegate.
 - `references/cc-async-task-notification-quirks.md`: read before polling a
   running agent, or when a finished task notifies again.
 - `references/cc-bash-background-no-duration-cap.md`: read when a gate runs near

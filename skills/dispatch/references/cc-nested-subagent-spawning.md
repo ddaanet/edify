@@ -28,13 +28,15 @@ Constraints on the delegating layer:
 - **A skill's approval gate comes back as the delegate's final message.** The
   delegate stops there; the answer goes back by `SendMessage` to the same agent,
   which continues with its context intact. A new `Agent` call restarts the skill
-  from nothing.
+  from nothing. At the end of a phase, or near the context stop, a fresh
+  delegate takes the answer and the committed Resume section instead.
 - **Launch it without `name`.** A named delegate is a teammate, and its
   dispatches' `SubagentHandback` never reaches it: see
   `cc-named-delegate-handback-lost.md`.
 - **Never stop a delegate that has a live dispatch.** `TaskStop` on the delegate
-  leaves its running dispatch editing the tree as an orphan. Check `ListAgents`
-  for live agents first, and let the delegate reach a clean point.
+  leaves its running dispatch editing the tree as an orphan. Ask it by
+  `SendMessage` to let its dispatch finish and start no other, and stop it only
+  once it reports none running.
 - The delegate's Bash runs in the main session's sandbox, so a dispatch that has
   to fetch names its hosts in `allowed_domains` up front.
 - A delegate that runs `git stash` to compare two states takes the parent's
