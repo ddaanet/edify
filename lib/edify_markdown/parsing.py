@@ -270,8 +270,7 @@ def _close_deep_fence(
     """Pair the deep fences with the fence at i, if it closes the last of them.
 
     A list marker in a deep block's content seems to open an item around the
-    block's closer. The fence is that closer unless it opens a block: unless
-    another fence closes it in that item.
+    block's closer. The fence is that closer unless it opens a block of its own.
 
     Returns:
         The blocks the deep fences make, none if the fence closes no deep one
@@ -283,7 +282,7 @@ def _close_deep_fence(
         return {}
     blocks = _pair_deep_fences([*deep, (i, fence._replace(containers=outer))])
     closed_here = any(block.end == i + 1 for block in blocks.values())
-    if not closed_here or _find_commonmark_end(lines, i, fence).closed:
+    if not closed_here or _opens_block(lines, i, fence):
         return {}
     return blocks
 
@@ -334,11 +333,11 @@ def find_block_end(lines: list[str], start_idx: int, opener: Fence) -> FencedBlo
 def _find_closer_past_item(lines: list[str], block: FencedBlock) -> int | None:
     """Find the closer of a block that its list item's end cut short.
 
-    The closer is the next fence, if it is bare and sits in the opener's column,
-    unless it opens a block: unless another fence closes it in a list item begun
-    since. Deep fences in other columns are passed over, as traceback carets look
-    like them, and so are list markers: code holds both. The search ends with any
-    block quote around the opener.
+    A fence of the other character, or shorter than the opener, is content. The
+    closer is the next other fence, if it is bare and sits in the opener's column,
+    unless it opens a block of its own in a list item begun since. Deep fences in
+    other columns are passed over, and so are list markers: code holds both. The
+    search ends with any block quote around the opener.
     """
     opener = block.opener
     quotes = len(opener.containers)
@@ -350,17 +349,31 @@ def _find_closer_past_item(lines: list[str], block: FencedBlock) -> int | None:
         containers, fence = read_line(lines[i], containers)
         if containers[:quotes] != opener.containers[:quotes]:
             return None
-        if not fence:
+        if not fence or fence.char != opener.char or fence.length < opener.length:
             continue
         if fence.prefix.expandtabs(4) == column:
-            if not fence.closes(opener):
-                return None
             in_new_item = not set(containers) <= set(opener.containers)
-            opens = in_new_item and _find_commonmark_end(lines, i, fence).closed
+            opens = fence.info or (in_new_item and _opens_block(lines, i, fence))
             return None if opens else i
         if not fence.deep:
             return None
     return None
+
+
+def _opens_block(lines: list[str], i: int, fence: Fence) -> bool:
+    """Tell whether the bare fence at i opens a block rather than closes one.
+
+    It opens one if a fence closes it in its container, and no fence of its
+    character with an info string lies between: that one opens the block closed.
+    """
+    block = _find_commonmark_end(lines, i, fence)
+    if not block.closed:
+        return False
+    for line in lines[i + 1 : block.end - 1]:
+        _, inner = read_line(line, fence.containers)
+        if inner and inner.info and inner.char == fence.char:
+            return False
+    return True
 
 
 def _find_commonmark_end(
@@ -509,14 +522,6 @@ class Fence(NamedTuple):
     length: int
     info: str | None
     deep: bool
-
-    def closes(self, opener: Fence) -> bool:
-        """Tell whether this is a bare fence that can close the opener's block."""
-        return (
-            self.info is None
-            and self.char == opener.char
-            and self.length >= opener.length
-        )
 
 
 class FencedBlock(NamedTuple):

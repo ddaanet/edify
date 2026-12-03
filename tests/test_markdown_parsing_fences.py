@@ -134,6 +134,11 @@ def test_deep_indented_fence_pair_stays_protected(text: str) -> None:
         # The item ends before the block's closer, which is then looked for
         ["- ```\n", "text\n"],
         ["- ```\n", "- b\n", "  ```\n"],
+        # The fences between cannot close the block
+        ["- ````\n", "text\n", "- ```\n", "text\n", "- ~~~\n", "text\n"],
+        # The closer reads as in an item, which the next block's closer is also in
+        ["1. a\n", "   ```yaml\n", "- b\n", "   ```\n", "   ```sh\n", "   ```\n"],
+        ["\t```yaml\n", "- b\n", "\t```\n", "\t```sh\n", "\t```\n"],
     ],
 )
 def test_unpaired_fences_are_read_a_linear_number_of_times(
@@ -340,10 +345,15 @@ def test_block_after_a_fence_in_a_list_item_reads_from_the_item() -> None:
         # A traceback's carets are no fence that opens a block
         "- ```\nTraceback:\n    ` x `\n    ~~~^^^\n✅ one\n✅ two\n  ```\n",
         "> - a\n>\n>   ```\n> ` x `\n>   ```\n",
+        # A shorter fence, or one of the other character, cannot close the block
+        "1. Write:\n\n   ````bash\n   cat > R.md <<'EOF'\n# T\n\n```bash\nmake\n```\n"
+        "\n` x `\nEOF\n   ````\n",
+        "10. Fails:\n\n    ```\nTraceback:\n    foo(` x `)\n    ~~~^^^\nErr\n    ```\n",
         # A fence pair indented by a tab, or by four spaces, outside any list
         "\t```yaml\n- ✅ x\n\t```\n",
         "    ```yaml\n    a:\n\n- ` x `\n    ```\n",
         "\t```yaml\n- ✅ x\n\t```\n\n` ``` `\n\n\t```yaml\n- ✅ y\n\t```\n",
+        "\t```yaml\n- ` x `\n\t```\n\n\t```sh\n\tls\n\t```\n",
     ],
 )
 def test_block_with_under_indented_content_runs_to_its_closer(block: str) -> None:
@@ -351,6 +361,14 @@ def test_block_with_under_indented_content_runs_to_its_closer(block: str) -> Non
     lines = block.splitlines(keepends=True)
     text = ["\n", "Text ` y ` z.\n"]
     assert process_lines([*lines, *text]) == [*lines, "\n", 'Text `" y "` z.\n']
+
+
+def test_under_indented_list_does_not_take_the_next_block_as_its_own() -> None:
+    """The text between two blocks of one step is fixed, and neither block is."""
+    block = ["1. File:\n", "\n", "   ```yaml\n", "- ` x `\n", "   ```\n", "\n"]
+    after = ["\n", "   ```sh\n", "   echo ` z `\n", "   ```\n"]
+    fixed = process_lines([*block, "   Then ` y `:\n", *after])
+    assert fixed == [*block, '   Then `" y "`:\n', *after]
 
 
 @pytest.mark.parametrize(
