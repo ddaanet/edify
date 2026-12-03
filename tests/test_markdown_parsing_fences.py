@@ -127,10 +127,19 @@ def test_deep_indented_fence_pair_stays_protected(text: str) -> None:
     assert process_lines(lines) == lines
 
 
-def test_unpaired_indented_fences_are_read_a_linear_number_of_times(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    "unit",
+    [
+        ["    ~~~~~~^^^\n", "text\n"],
+        # The item ends before the block's closer, which is then looked for
+        ["- ```\n", "text\n"],
+        ["- ```\n", "- b\n", "  ```\n"],
+    ],
+)
+def test_unpaired_fences_are_read_a_linear_number_of_times(
+    monkeypatch: pytest.MonkeyPatch, unit: list[str]
 ) -> None:
-    """Each unpaired indented fence line does not rescan the rest of the file."""
+    """Each unpaired fence line does not rescan the rest of the file."""
     calls = 0
     expand = parsing._expand
 
@@ -140,7 +149,7 @@ def test_unpaired_indented_fences_are_read_a_linear_number_of_times(
         return expand(line)
 
     monkeypatch.setattr(parsing, "_expand", counting)
-    lines = ["    ~~~~~~^^^\n", "text\n"] * 1000
+    lines = unit * 1000
     process_lines(lines)
     assert len(lines) <= calls < 20 * len(lines)
 
@@ -314,3 +323,68 @@ def test_block_after_a_fence_in_a_list_item_reads_from_the_item() -> None:
         "    ~~~\n",
     ]
     assert process_lines(lines) == lines
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        # A heredoc, its body and terminator at column 0
+        "1. Run:\n\n   ```bash\n   cat <<EOF\n✅ one\n✅ two\nEOF\n"
+        "   echo ` x `\n   ```\n",
+        "1. Run:\n\n   ```bash\n   cat <<EOF\nhello\nEOF\n   ```\n",
+        "1. Run:\n\n   ```bash\n   cat <<EOF\n- ` x `\n- b\nEOF\n   ```\n",
+        "1. a\n   - b:\n\n     ```bash\n     cat <<EOF\n✅ one\n✅ two\nEOF\n"
+        "     ```\n",
+        # A list marker right before the closer, which then reads as in that item
+        "1. File:\n\n   ```yaml\n- ` x `\n- b\n   ```\n",
+        # A traceback's carets are no fence that opens a block
+        "- ```\nTraceback:\n    ` x `\n    ~~~^^^\n✅ one\n✅ two\n  ```\n",
+        "> - a\n>\n>   ```\n> ` x `\n>   ```\n",
+        # A fence pair indented by a tab, or by four spaces, outside any list
+        "\t```yaml\n- ✅ x\n\t```\n",
+        "    ```yaml\n    a:\n\n- ` x `\n    ```\n",
+        "\t```yaml\n- ✅ x\n\t```\n\n` ``` `\n\n\t```yaml\n- ✅ y\n\t```\n",
+    ],
+)
+def test_block_with_under_indented_content_runs_to_its_closer(block: str) -> None:
+    """Content left of the block's item is code, and the text after it is fixed."""
+    lines = block.splitlines(keepends=True)
+    text = ["\n", "Text ` y ` z.\n"]
+    assert process_lines([*lines, *text]) == [*lines, "\n", 'Text `" y "` z.\n']
+
+
+@pytest.mark.parametrize(
+    ("lines", "ends"),
+    [
+        # The next fence opens a block: it has an info string
+        (["- a\n", "  ```\n", "b\n", "  ```sh\n", "  ```\n"], {1: 2, 3: 5}),
+        (
+            ["1. a\n", "   - ```\n", "b\n", "     ```sh\n", "c\n", "     ```\n"],
+            {1: 2, 3: 6},
+        ),
+        # or it is indented otherwise
+        (["- a\n", "  ```\n", "b\n", "```\n", "x\n", "```\n"], {1: 2, 3: 6}),
+        # or a closer follows it in its own list item
+        (["    ```\n", "- b\n", "    ```\n", "    x\n", "    ```\n"], {2: 5}),
+        # The block quote around the item ends
+        (["> - ```\n", "b\n", ">   ```\n"], {0: 1, 2: 3}),
+        # The fence is shorter than the opener, or of the other character
+        (["- ````\n", "b\n", "  ```\n"], {0: 1, 2: 3}),
+        (["- ~~~\n", "b\n", "  ```\n"], {0: 1, 2: 3}),
+        # The item around an indented fence has ended
+        (["- a\n", "      ~~~\n", "10.   b\n", "      ~~~\n"], {3: 4}),
+        # An indented pair is closed already
+        (["    ~~~\n", "    ~~~\n", "- ```\n", "  x\n"], {0: 2, 2: 4}),
+    ],
+)
+def test_later_fence_does_not_close_an_unclosed_block(
+    lines: list[str], ends: dict[int, int]
+) -> None:
+    """A fence that opens a block of its own does not close an earlier one."""
+    assert _block_ends(lines) == ends
+
+
+def test_next_step_block_does_not_hide_an_under_indented_closer() -> None:
+    """A fence outside any new item closes, though a later bare one follows it."""
+    lines = ["- ```\n", "b\n", "  ```\n", "- c\n", "  ```\n", "  x\n", "  ```\n"]
+    assert _block_ends(lines) == {0: 3, 4: 7}
