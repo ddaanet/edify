@@ -1,8 +1,6 @@
 ## Open decisions
 
-- Release review slicing: the size at which `edify:release` splits its Fable review by file, and how it slices. Evidence: `inbox/2026-11-18-brief-release-review-slicing.md`.
 - Umbrella rename: whether and when this plugin becomes `drill` and `ddaanet/edify` a meta-plugin. Plan and constraints: `inbox/brief-edify-umbrella-rename.md`.
-- Stale memory fact: `memory/feedback-build-delegate-legs.md` is filed under `/build`, which no longer exists. Proposed: move its rule about never stopping a delegate with a live dispatch into `edify:dispatch`, then delete the file.
 - Handled briefs: whether to delete the `inbox/` briefs already applied or overtaken. Applied: the gitmoji-commit-prefix, tier-links, codex-astra, mutation-step, narrow-async-review, dispatch-recall and release-handoff files. Overtaken: the replace-edify, hub-keeps-conclusions and sandbox-deny files.
 
 ## Remaining

@@ -32,6 +32,9 @@ Constraints on the delegating layer:
 - **Launch it without `name`.** A named delegate is a teammate, and its
   dispatches' `SubagentHandback` never reaches it: see
   `cc-named-delegate-handback-lost.md`.
+- **Never stop a delegate that has a live dispatch.** `TaskStop` on the delegate
+  leaves its running dispatch editing the tree as an orphan. Check `ListAgents`
+  for live agents first, and let the delegate reach a clean point.
 - The delegate's Bash runs in the main session's sandbox, so a dispatch that has
   to fetch names its hosts in `allowed_domains` up front.
 - A delegate that runs `git stash` to compare two states takes the parent's
