@@ -1,5 +1,7 @@
 """Tests for markdown module."""
 
+import pytest
+
 from tests.markdown_script import md
 
 fix_markdown_code_blocks = md.fix_markdown_code_blocks
@@ -140,3 +142,75 @@ def test_fix_markdown_code_blocks_handles_multiple_blocks() -> None:
         "```\n",
     ]
     assert fix_markdown_code_blocks(input_lines) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "```bash\nls\n```\n\nOutput:\n\n```\nout\n```\n",
+        "1. Run:\n\n   ```bash\n   ls\n   ```\n\n"
+        "   Output:\n\n   ```\n   out\n   ```\n",
+        "```bash\nls\n```\n\nOutput:\n\n```\nout\n```\n\nThen:\n\n```\nmore\n```\n",
+        # No blank line sets the text off from the blocks
+        "```python\ndef f():\n```\nOutput:\n```\nout\n```\nDone.\n",
+        "```markdown\n# Title\n```\n\nOutput:\n```\nout\n```\n",
+        "```markdown\n# Title\n```\nOutput:\n```\nout\n```\n",
+        # Content that ends with a colon, before text that does too
+        "```markdown\n**Model** (all):\n```\nText.\n\nOutput:\n```\nout\n```\nEnd.\n",
+        # A fence shown as code, in another column than the block's own
+        "```diff\n a\n ```markdown\n-b\n```\n\n```sh\nls\n```\n\nOutput:\n\n"
+        "```\nout\n```\n```\n",
+        "```markdown\nName:\n```\n\nOutput\n```\nout\n```\n",
+        # The outer fence is long enough already
+        "````markdown\n```python\nx\n```\n````\n\n```\nout\n```\n",
+    ],
+)
+def test_fix_markdown_code_blocks_keeps_consecutive_blocks_apart(text: str) -> None:
+    """A block that its first bare fence closes does not swallow the next one."""
+    lines = text.splitlines(keepends=True)
+    assert fix_markdown_code_blocks(lines) == lines
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        # A blank line or a colon introduces the inner block
+        "# Title\n\n```\nout\n```\nMore.\n",
+        "**Output:**\n```\nout\n```\nMore.\n",
+        # The second fence closes a block, so the first one opened it
+        "**Output**\n```\nout\n```\n\nMore.\n",
+        "Output:\n```\nout\n```\n\nOr:\n```\nerr\n```\n",
+        "```python\nx\n```\nMore.\n",
+        # A quoted fence closes nothing outside its quote
+        "> a\n> ```\n\n```python\nx\n```\nMore.\n",
+    ],
+)
+def test_fix_markdown_code_blocks_nests_bare_and_labelled_blocks(content: str) -> None:
+    """A fence that opens an inner block leaves the outer block open."""
+    rest = "\nText.\n\n```\nafter\n```\n"
+    lines = f"```markdown\n{content}```\n{rest}".splitlines(keepends=True)
+    expected = f"````markdown\n{content}````\n{rest}".splitlines(keepends=True)
+    assert fix_markdown_code_blocks(lines) == expected
+
+
+def test_fix_markdown_code_blocks_outgrows_a_longer_inner_fence() -> None:
+    """The repaired fence is longer than the four backticks of an inner block."""
+    content = ["````text\n", "```\n", "````\n"]
+    lines = ["```markdown\n", *content, "```\n"]
+    expected = ["`````markdown\n", *content, "`````\n"]
+    assert fix_markdown_code_blocks(lines) == expected
+
+
+def test_fix_markdown_code_blocks_keeps_a_block_showing_an_unpaired_fence() -> None:
+    """A block whose nesting never closes ends at its first bare fence."""
+    lines = ["```markdown\n", "```python\n", "```\n", "\n", "Text.\n"]
+    assert fix_markdown_code_blocks(lines) == lines
+
+
+def test_fix_markdown_code_blocks_repairs_a_block_after_labelled_ones() -> None:
+    """A labelled block after the text is no evidence that a bare fence opens one."""
+    valid = "```markdown\nName:\n```\nText.\n```bash\nls\n```\n\n"
+    content = "```python\nx\n```\nMore.\n"
+    lines = f"{valid}```markdown\n{content}```\n".splitlines(keepends=True)
+    expected = f"{valid}````markdown\n{content}````\n".splitlines(keepends=True)
+    assert fix_markdown_code_blocks(lines) == expected

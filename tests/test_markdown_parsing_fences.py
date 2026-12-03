@@ -139,6 +139,8 @@ def test_deep_indented_fence_pair_stays_protected(text: str) -> None:
         # The closer reads as in an item, which the next block's closer is also in
         ["1. a\n", "   ```yaml\n", "- b\n", "   ```\n", "   ```sh\n", "   ```\n"],
         ["\t```yaml\n", "- b\n", "\t```\n", "\t```sh\n", "\t```\n"],
+        # The nesting repair finds no closer for the first block of each unit
+        ["```markdown\n", "```python\n", "```\n", "\n"],
     ],
 )
 def test_unpaired_fences_are_read_a_linear_number_of_times(
