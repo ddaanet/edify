@@ -9,5 +9,4 @@
 
 ## Remaining
 
-- When the release has pushed the https submodule urls: run the keyless clone check in `inbox/brief-https-submodule-urls.md`.
 - When a real file is damaged by the fixer misjudging a fence's container: track list-item content columns in `lib/edify_markdown/parsing.py` (CommonMark §5.2) in place of the deep-fence pairing rule in `FenceOpeners`, and compare old and new output over every markdown blob in the git history, which caught damage the test suite missed. Known cases: a stray 4-space ```` ``` ```` in a list pairs with a later fence, whose block's closer gets escaped, and `>     > ```` inside a quoted `~~~` block ends that block's closer search.

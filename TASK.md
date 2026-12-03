@@ -1,3 +1,3 @@
 ## Current task
 
-Releasing edify from `dev`. The delta holds the https submodule urls, the markdown pipeline test on `rumdl fmt` with the npm tooling removed, and the `dispatch`, `review` and `release` skill changes taken from the inbox briefs. The backtick fixer's line-wide bail-out was removed and then restored, because its removal only damaged lines over the repository's markdown history. First action: once my human partner gives the go, run `/edify:release` from its first step.
+Checking that edify 0.5.0 installs without a GitHub SSH key. The release switched the memory submodule and its nested tier to https urls, and only a credential-less recursive clone of the published repository shows that the whole chain resolves. First action: run the clone command under "Verification" in `inbox/brief-https-submodule-urls.md` and confirm that it exits 0 with `memory/ddaanet/` populated.
