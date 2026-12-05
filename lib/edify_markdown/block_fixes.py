@@ -88,7 +88,10 @@ def _find_nesting_end(
             continue
         if fence.info or (
             len(unclosed) == 1
-            and (fence.prefix != opener.prefix or _opens_inner_block(lines, i, opener))
+            and (
+                fence.prefix != opener.prefix
+                or _opens_inner_block(lines, i, fence, opener)
+            )
         ):
             unclosed.append(fence)
             continue
@@ -98,13 +101,14 @@ def _find_nesting_end(
     return len(lines), False
 
 
-def _opens_inner_block(lines: list[str], i: int, opener: Fence) -> bool:
+def _opens_inner_block(lines: list[str], i: int, bare: Fence, opener: Fence) -> bool:
     """Tell whether the bare fence at i opens a block inside the outer one.
 
     The fence is indented like the outer opener, so its column tells nothing.
     CommonMark has it close the outer block, and valid input is full of blocks
     followed by text and a bare block. So it opens one only when it does not
-    look like a closer, the next fence is bare, and either of these holds:
+    look like a closer, the next fence is bare and as long as this one, its
+    likely closer, and either of these holds:
 
     - The next fence looks like a closer.
     - A blank line or a colon introduces this fence but not the next one.
@@ -116,9 +120,16 @@ def _opens_inner_block(lines: list[str], i: int, opener: Fence) -> bool:
         if left_containers(containers, opener.containers):
             return False
         if fence and fence.may_close(opener):
-            return not fence.info and (
-                _looks_like_closer(lines, k)
-                or (_is_introduced(lines[i - 1]) and not _is_introduced(lines[k - 1]))
+            return (
+                not fence.info
+                and fence.length == bare.length
+                and (
+                    _looks_like_closer(lines, k)
+                    or (
+                        _is_introduced(lines[i - 1])
+                        and not _is_introduced(lines[k - 1])
+                    )
+                )
             )
     return False
 
@@ -142,7 +153,7 @@ def _nest_block(block_lines: list[str], opener: Fence) -> list[str]:
     """Lengthen the block's fences if it holds a ``` block.
 
     They become longer than they were and than any inner fence that could close
-    the block, which a quoted one could not.
+    the block, which a quoted one could not. Each keeps its own prefix.
     """
     content = block_lines[1:-1]
     inner = find_fenced_blocks(content, opener.containers).values()
@@ -152,4 +163,14 @@ def _nest_block(block_lines: list[str], opener: Fence) -> list[str]:
         return block_lines
     runs = (len(line) - len(line.lstrip("`")) for line in map(str.strip, block_lines))
     marker = "`" * (max(runs) + 1)
-    return [f"{marker}{opener.info}\n", *content, f"{marker}\n"]
+    first, last = block_lines[0], block_lines[-1]
+    return [_lengthen(first, marker), *content, _lengthen(last, marker)]
+
+
+def _lengthen(fence_line: str, marker: str) -> str:
+    """Replace a fence line's backtick run with marker, keeping what is around it.
+
+    The prefix holds the line's indentation and container markers.
+    """
+    start = fence_line.index("`")
+    return fence_line[:start] + marker + fence_line[start:].lstrip("`")

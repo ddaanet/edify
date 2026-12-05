@@ -68,26 +68,32 @@ def _flush_deep_fences(
         i, fence = next_fence
         outer = deep[-1][1].containers
         if not left_containers(fence.containers, outer):
-            closed = _pair_deep_fences([*deep, (i, fence._replace(containers=outer))])
+            closed = _pair_deep_fences(
+                lines, [*deep, (i, fence._replace(containers=outer))]
+            )
             closed_here = any(block.end == i + 1 for block in closed.values())
             if closed_here and not _opens_block(lines, i, fence):
                 blocks.update(closed)
                 return True
-    blocks.update(_pair_deep_fences(deep))
+    blocks.update(_pair_deep_fences(lines, deep))
     return False
 
 
-def _pair_deep_fences(deep: list[tuple[int, Fence]]) -> dict[int, FencedBlock]:
+def _pair_deep_fences(
+    lines: list[str], deep: list[tuple[int, Fence]]
+) -> dict[int, FencedBlock]:
     """Pair the deep fences found between two blocks into blocks of their own.
 
     A deep fence opens a block when a bare one closes it later in the same
     container, behind the very same line prefix. So a fence pair indented by a
     tab stays protected, and an unpaired `~~~~~~^^^` traceback line stays text.
+    A closer that under-indented content put outside the opener's item is read
+    in that item, as ``_read_past_item_ends`` says.
     """
     closers: dict[int, int] = {}
     # Openers still to close, shortest first, by what their closer must share
     pending: dict[tuple[Container | None, str, str], list[tuple[int, int]]] = {}
-    for i, fence in deep:
+    for i, fence in _read_past_item_ends(lines, deep):
         container = fence.containers[-1] if fence.containers else None
         openers = pending.setdefault((container, fence.prefix, fence.char), [])
         while fence.info is None and openers and openers[0][0] <= fence.length:
@@ -101,6 +107,32 @@ def _pair_deep_fences(deep: list[tuple[int, Fence]]) -> dict[int, FencedBlock]:
             end = closers[i] + 1
             blocks[i] = FencedBlock(fence, end, closed=True)
     return blocks
+
+
+def _read_past_item_ends(
+    lines: list[str], deep: list[tuple[int, Fence]]
+) -> Iterator[tuple[int, Fence]]:
+    """Read a bare deep fence in the item of the deep opener it may close.
+
+    After a blank line, a deep fence is a line of indented code, not text going
+    on from a paragraph. Its content may be indented less than it, as a heredoc
+    body often is, and end its item: then the bare fence behind the opener's
+    very prefix, outside the item, is read inside it.
+    """
+    code: list[Fence] = []
+    for i, fence in deep:
+        for opener in reversed(code):
+            if (
+                fence.info is None
+                and (fence.prefix, fence.char) == (opener.prefix, opener.char)
+                and len(fence.containers) < len(opener.containers)
+                and not left_containers(opener.containers, fence.containers)
+            ):
+                fence = fence._replace(containers=opener.containers)  # noqa: PLW2901
+                break
+        if i > 0 and not lines[i - 1].strip():
+            code.append(fence)
+        yield i, fence
 
 
 def find_block_end(lines: list[str], start_idx: int, opener: Fence) -> FencedBlock:
@@ -238,6 +270,11 @@ def read_line(
         opened.append(Container(content - column))
         column = content
 
+    deep = start - column > _MAX_INDENT
+    if deep:
+        # Indented code may show a quoted fence: read it behind its `>` markers
+        while text.startswith(">", start):
+            start = _skip_spaces(text, start + 1)
     fence = _FENCE.match(text, start)
     if not fence:
         return tuple(opened), None
@@ -252,7 +289,7 @@ def read_line(
         char=marker[0],
         length=len(marker),
         info=info.strip() or None,
-        deep=start - column > _MAX_INDENT,
+        deep=deep,
     )
 
 

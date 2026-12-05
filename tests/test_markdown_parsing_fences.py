@@ -408,3 +408,21 @@ def test_next_step_block_does_not_hide_an_under_indented_closer() -> None:
     """A fence outside any new item closes, though a later bare one follows it."""
     lines = ["- ```\n", "b\n", "  ```\n", "- c\n", "  ```\n", "  x\n", "  ```\n"]
     assert _block_ends(lines) == {0: 3, 4: 7}
+
+
+def test_deep_fence_block_outlives_its_item_after_a_blank_line() -> None:
+    """A deep fence after a blank line is code: under-indented lines are its content.
+
+    The content line ends the item, so the closer sits outside it, behind the
+    opener's very prefix.
+    """
+    lines = ["- Config:\n", "\n", "      ```yaml\n", "key: ` x `\n", "      ```\n"]
+    assert _block_ends(lines) == {2: 5}
+    assert process_lines(lines) == lines
+
+
+def test_quoted_fence_in_indented_code_stays_unchanged() -> None:
+    """A `>` fence pair indented four spaces is indented code, kept literal."""
+    text = "Example:\n\n    > ```bash\n    > ls ` x `\n    > ```\n"
+    lines = text.splitlines(keepends=True)
+    assert process_lines(lines) == lines

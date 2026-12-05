@@ -232,3 +232,20 @@ def test_fix_markdown_code_blocks_repairs_a_block_after_labelled_ones() -> None:
     lines = f"{valid}```markdown\n{content}```\n".splitlines(keepends=True)
     expected = f"{valid}````markdown\n{content}````\n".splitlines(keepends=True)
     assert fix_markdown_code_blocks(lines) == expected
+
+
+def test_fix_markdown_code_blocks_keeps_each_fence_prefix_in_a_list_item() -> None:
+    """A repair in a list item lengthens the backtick runs, keeping the item."""
+    content = ["   ```python\n", "   x\n", "   ```\n"]
+    rest = ["   Continued.\n"]
+    lines = ["1. Example\n", "   ```markdown\n", *content, "   ```\n", *rest]
+    expected = ["1. Example\n", "   ````markdown\n", *content, "   ````\n", *rest]
+    assert fix_markdown_code_blocks(lines) == expected
+
+
+def test_fix_markdown_code_blocks_keeps_a_longer_bare_block_apart() -> None:
+    """A colon ending a block's content does not make the next block nest in it."""
+    lines = "```yaml\nfoo:\n```\nResult\n````\nout\n````\nDone.\n".splitlines(
+        keepends=True
+    )
+    assert fix_markdown_code_blocks(lines) == lines
