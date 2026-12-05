@@ -426,3 +426,13 @@ def test_quoted_fence_in_indented_code_stays_unchanged() -> None:
     text = "Example:\n\n    > ```bash\n    > ls ` x `\n    > ```\n"
     lines = text.splitlines(keepends=True)
     assert process_lines(lines) == lines
+
+
+def test_deep_fence_closed_in_its_item_takes_no_later_closer() -> None:
+    """Once closed, a deep block in an item leaves a later pair outside it alone."""
+    text = (
+        "- Item:\n\n      ```\n      x\n      ```\n\nText.\n\n"
+        "      ```yaml\n      y: ` z `\n      ```\n"
+    )
+    lines = text.splitlines(keepends=True)
+    assert process_lines(lines) == lines

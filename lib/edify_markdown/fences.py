@@ -117,19 +117,27 @@ def _read_past_item_ends(
     After a blank line, a deep fence is a line of indented code, not text going
     on from a paragraph. Its content may be indented less than it, as a heredoc
     body often is, and end its item: then the bare fence behind the opener's
-    very prefix, outside the item, is read inside it.
+    very prefix, outside the item, is read inside it. Only the latest such
+    opener is a candidate, and one closed is no longer one.
     """
     code: list[Fence] = []
     for i, fence in deep:
-        for opener in reversed(code):
-            if (
-                fence.info is None
-                and (fence.prefix, fence.char) == (opener.prefix, opener.char)
-                and len(fence.containers) < len(opener.containers)
-                and not left_containers(opener.containers, fence.containers)
-            ):
-                fence = fence._replace(containers=opener.containers)  # noqa: PLW2901
-                break
+        latest = next(
+            (
+                k
+                for k in reversed(range(len(code)))
+                if (code[k].prefix, code[k].char) == (fence.prefix, fence.char)
+            ),
+            None,
+        )
+        if (
+            fence.info is None
+            and latest is not None
+            and fence.fits(code[latest])
+            and not left_containers(code[latest].containers, fence.containers)
+        ):
+            yield i, fence._replace(containers=code.pop(latest).containers)
+            continue
         if i > 0 and not lines[i - 1].strip():
             code.append(fence)
         yield i, fence
