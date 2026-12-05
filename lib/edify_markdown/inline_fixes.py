@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterator
 from re import Match
 from typing import Final
 
-from edify_markdown.parsing import iter_fence_state, strip_quote
+from edify_markdown.fences import iter_fence_state, strip_quote
 
 
 def fix_dunder_references(line: str) -> str:

@@ -5,7 +5,7 @@ Handles nesting of markdown blocks containing inner fence markers.
 
 from __future__ import annotations
 
-from edify_markdown.parsing import (
+from edify_markdown.fences import (
     Container,
     Fence,
     find_block_end,

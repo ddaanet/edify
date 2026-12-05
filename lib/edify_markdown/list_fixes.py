@@ -9,8 +9,8 @@ from __future__ import annotations
 import re
 from typing import Final
 
+from edify_markdown.fences import iter_fence_state
 from edify_markdown.inline_fixes import map_outside_wrapped, map_spans
-from edify_markdown.parsing import iter_fence_state
 
 # Characters that indicate tree diagrams
 _TREE_CHARS: Final = ["├", "└", "│"]

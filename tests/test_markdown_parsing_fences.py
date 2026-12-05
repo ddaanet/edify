@@ -6,7 +6,7 @@ import pytest
 
 from tests.markdown_script import md
 
-parsing = importlib.import_module("edify_markdown.parsing")
+fences = importlib.import_module("edify_markdown.fences")
 process_lines = md.process_lines
 
 
@@ -33,7 +33,7 @@ def test_info_string_fence_inside_block_does_not_nest() -> None:
 
 def _block_ends(lines: list[str]) -> dict[int, int]:
     """Map the first line of each fenced block to the index after its last."""
-    blocks = parsing.find_fenced_blocks(lines)
+    blocks = fences.find_fenced_blocks(lines)
     return {start: block.end for start, block in blocks.items()}
 
 
@@ -148,14 +148,14 @@ def test_unpaired_fences_are_read_a_linear_number_of_times(
 ) -> None:
     """Each unpaired fence line does not rescan the rest of the file."""
     calls = 0
-    expand = parsing._expand
+    expand = fences._expand
 
     def counting(line: str) -> object:
         nonlocal calls
         calls += 1
         return expand(line)
 
-    monkeypatch.setattr(parsing, "_expand", counting)
+    monkeypatch.setattr(fences, "_expand", counting)
     lines = unit * 1000
     process_lines(lines)
     assert len(lines) <= calls < 20 * len(lines)
