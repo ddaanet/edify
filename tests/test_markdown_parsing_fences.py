@@ -436,3 +436,13 @@ def test_deep_fence_closed_in_its_item_takes_no_later_closer() -> None:
     )
     lines = text.splitlines(keepends=True)
     assert process_lines(lines) == lines
+
+
+def test_deep_outer_fence_closed_with_an_inner_one_takes_no_later_closer() -> None:
+    """A closer ends every deep block it can close: none stays open for a later one."""
+    text = (
+        "- Item:\n\n      ````\n\n      ```\n      x\n      ````\n\nText.\n\n"
+        "      ````\n      y: ` z `\n      ````\n"
+    )
+    lines = text.splitlines(keepends=True)
+    assert process_lines(lines) == lines

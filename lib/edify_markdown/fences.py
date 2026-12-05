@@ -118,29 +118,39 @@ def _read_past_item_ends(
     on from a paragraph. Its content may be indented less than it, as a heredoc
     body often is, and end its item: then the bare fence behind the opener's
     very prefix, outside the item, is read inside it. Only the latest such
-    opener is a candidate, and one closed is no longer one.
+    opener is a candidate. A bare fence closes, as ``_pair_deep_fences`` pairs
+    them, every opener in its container behind its prefix and no longer than
+    it, and those are candidates no more.
     """
     code: list[Fence] = []
     for i, fence in deep:
-        latest = next(
-            (
-                k
-                for k in reversed(range(len(code)))
-                if (code[k].prefix, code[k].char) == (fence.prefix, fence.char)
-            ),
-            None,
-        )
-        if (
-            fence.info is None
-            and latest is not None
-            and fence.fits(code[latest])
-            and not left_containers(code[latest].containers, fence.containers)
-        ):
-            yield i, fence._replace(containers=code.pop(latest).containers)
-            continue
+        if fence.info is None:
+            fence = _read_in_latest_item(code, fence)  # noqa: PLW2901
+            code = [opener for opener in code if not _closes(fence, opener)]
         if i > 0 and not lines[i - 1].strip():
             code.append(fence)
         yield i, fence
+
+
+def _read_in_latest_item(code: list[Fence], bare: Fence) -> Fence:
+    """Read a bare fence in the containers of the latest opener it may close."""
+    for opener in reversed(code):
+        if (opener.prefix, opener.char) == (bare.prefix, bare.char):
+            if bare.fits(opener) and not left_containers(
+                opener.containers, bare.containers
+            ):
+                return bare._replace(containers=opener.containers)
+            return bare
+    return bare
+
+
+def _closes(bare: Fence, opener: Fence) -> bool:
+    """Tell whether ``_pair_deep_fences`` has the bare fence close the opener."""
+    return (
+        bare.containers[-1:] == opener.containers[-1:]
+        and (bare.prefix, bare.char) == (opener.prefix, opener.char)
+        and bare.fits(opener)
+    )
 
 
 def find_block_end(lines: list[str], start_idx: int, opener: Fence) -> FencedBlock:
