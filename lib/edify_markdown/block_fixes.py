@@ -10,6 +10,7 @@ from edify_markdown.parsing import (
     Fence,
     find_block_end,
     find_fenced_blocks,
+    left_containers,
     read_line,
 )
 
@@ -40,25 +41,29 @@ def fix_markdown_code_blocks(lines: list[str]) -> list[str]:
             i += 1
             continue
 
-        end = None
-        repairable = fence.info and fence.char == "`" and not fence.prefix.strip()
         # Fences read by a search that found no end are not searched from again
-        if repairable and i >= unpaired_until:
-            end, searched = _find_nesting_end(lines, i, fence)
-            unpaired_until = 0 if end else searched
-        if end:
-            result.extend(_nest_block(lines[i:end], fence))
-        else:
-            end = find_block_end(lines, i, fence).end
-            result.extend(lines[i:end])
+        if i >= unpaired_until and _repairable(fence):
+            stop, closed = _find_nesting_end(lines, i, fence)
+            if closed:
+                result.extend(_nest_block(lines[i:stop], fence))
+                i = stop
+                continue
+            unpaired_until = stop
+        end = find_block_end(lines, i, fence).end
+        result.extend(lines[i:end])
         i = end
 
     return result
 
 
+def _repairable(fence: Fence) -> bool:
+    """Tell whether a fence may open a block to lengthen: a ``` one with an info."""
+    return bool(fence.info) and fence.char == "`" and not fence.prefix.strip()
+
+
 def _find_nesting_end(
     lines: list[str], start_idx: int, opener: Fence
-) -> tuple[int | None, int]:
+) -> tuple[int, bool]:
     """Find where the block opened at start_idx ends, inner blocks included.
 
     An inner fence with an info string opens an inner block, and a bare one
@@ -71,15 +76,15 @@ def _find_nesting_end(
     otherwise. Outside any inner block, a bare fence indented otherwise opens one.
 
     Returns:
-        (index after the closer, None if the nesting never closes, index after
-        the last line read)
+        (index after the closer, True) if the nesting closes; else (index after
+        the last line read, False)
     """
     unclosed = [opener]
     for i in range(start_idx + 1, len(lines)):
         containers, fence = read_line(lines[i], opener.containers)
-        if containers[: len(opener.containers)] != opener.containers:
-            return None, i
-        if not fence or not _may_close(fence, unclosed[-1]):
+        if left_containers(containers, opener.containers):
+            return i, False
+        if not fence or not fence.may_close(unclosed[-1]):
             continue
         if fence.info or (
             len(unclosed) == 1
@@ -89,18 +94,8 @@ def _find_nesting_end(
             continue
         innermost = unclosed.pop()
         if not unclosed or innermost.prefix != fence.prefix == opener.prefix:
-            return i + 1, i + 1
-    return None, len(lines)
-
-
-def _may_close(fence: Fence, opener: Fence) -> bool:
-    """Tell whether the fence, if bare, could close the opener's block."""
-    return (
-        fence.char == opener.char
-        and fence.length >= opener.length
-        and fence.containers == opener.containers
-        and not fence.deep
-    )
+            return i + 1, True
+    return len(lines), False
 
 
 def _opens_inner_block(lines: list[str], i: int, opener: Fence) -> bool:
@@ -118,9 +113,9 @@ def _opens_inner_block(lines: list[str], i: int, opener: Fence) -> bool:
         return False
     for k in range(i + 1, len(lines)):
         containers, fence = read_line(lines[k], opener.containers)
-        if containers[: len(opener.containers)] != opener.containers:
+        if left_containers(containers, opener.containers):
             return False
-        if fence and _may_close(fence, opener):
+        if fence and fence.may_close(opener):
             return not fence.info and (
                 _looks_like_closer(lines, k)
                 or (_is_introduced(lines[i - 1]) and not _is_introduced(lines[k - 1]))
@@ -151,12 +146,9 @@ def _nest_block(block_lines: list[str], opener: Fence) -> list[str]:
     """
     content = block_lines[1:-1]
     inner = find_fenced_blocks(content, opener.containers).values()
-    if not any(
-        block.closed
-        and block.opener.char == opener.char
-        and block.opener.length >= opener.length
-        for block in inner
-    ):
+    # An inner block's opener may sit in other containers, and be deep: only its
+    # run, not the whole of Fence.may_close, tells it could close the outer block
+    if not any(block.closed and block.opener.fits(opener) for block in inner):
         return block_lines
     runs = (len(line) - len(line.lstrip("`")) for line in map(str.strip, block_lines))
     marker = "`" * (max(runs) + 1)

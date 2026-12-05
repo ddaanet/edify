@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from heapq import heappop, heappush
-from typing import Final, NamedTuple
+from typing import Final, Literal, NamedTuple
 
 
 def _try_parse_yaml_prolog(
@@ -73,26 +73,25 @@ def _parse_fenced_block(
     the block sits in. Its fence lines, and any other block, are protected.
     """
     info = block.opener.info
-
-    def protected(start: int, end: int) -> Segment:
-        return Segment(
-            processable=False, language=info, lines=lines[start:end], start_line=start
-        )
-
     if info != "markdown":
-        return [protected(start_idx, block.end)]
+        return [_protected(lines, start_idx, block.end, info)]
 
     inner_start = start_idx + 1
-    inner_end = block.end - 1 if block.closed else block.end
-    segments = [protected(start_idx, inner_start)]
-    for segment in parse_segments(
-        lines[inner_start:inner_end], block.opener.containers
-    ):
+    inner_end = block.end - block.closed
+    content = parse_segments(lines[inner_start:inner_end], block.opener.containers)
+    for segment in content:
         segment.start_line += inner_start
-        segments.append(segment)
-    if block.closed:
-        segments.append(protected(inner_end, block.end))
-    return segments
+    head = _protected(lines, start_idx, inner_start, info)
+    # An unclosed block has no closing fence line
+    tail = [_protected(lines, inner_end, block.end, info)] if block.closed else []
+    return [head, *content, *tail]
+
+
+def _protected(lines: list[str], start: int, end: int, info: str | None) -> Segment:
+    """Make the protected segment of lines[start:end], a fenced block's part."""
+    return Segment(
+        processable=False, language=info, lines=lines[start:end], start_line=start
+    )
 
 
 def _collect_plain_text(
@@ -253,38 +252,41 @@ def find_fenced_blocks(
         elif fence and fence.deep:
             deep.append((i, fence))
         elif fence:
-            paired = _close_deep_fence(lines, i, fence, deep)
-            blocks.update(paired or _pair_deep_fences(deep))
-            if not paired:
+            if not _flush_deep_fences(blocks, lines, deep, (i, fence)):
                 blocks[i] = find_block_end(lines, i, fence)
                 end = blocks[i].end
-            deep = []
+            deep.clear()
         i = end
-    blocks.update(_pair_deep_fences(deep))
+    _flush_deep_fences(blocks, lines, deep)
     return blocks
 
 
-def _close_deep_fence(
-    lines: list[str], i: int, fence: Fence, deep: list[tuple[int, Fence]]
-) -> dict[int, FencedBlock]:
-    """Pair the deep fences with the fence at i, if it closes the last of them.
+def _flush_deep_fences(
+    blocks: dict[int, FencedBlock],
+    lines: list[str],
+    deep: list[tuple[int, Fence]],
+    next_fence: tuple[int, Fence] | None = None,
+) -> bool:
+    """Add the blocks the deep fences make, when a fence or the end follows them.
 
     A list marker in a deep block's content seems to open an item around the
-    block's closer. The fence is that closer unless it opens a block of its own.
+    block's closer. The next fence is that closer if it closes the last deep
+    fence, unless it opens a block of its own.
 
     Returns:
-        The blocks the deep fences make, none if the fence closes no deep one
+        Whether the next fence closed a deep block, so that it opens none
     """
-    if not deep:
-        return {}
-    outer = deep[-1][1].containers
-    if fence.containers[: len(outer)] != outer:
-        return {}
-    blocks = _pair_deep_fences([*deep, (i, fence._replace(containers=outer))])
-    closed_here = any(block.end == i + 1 for block in blocks.values())
-    if not closed_here or _opens_block(lines, i, fence):
-        return {}
-    return blocks
+    if deep and next_fence:
+        i, fence = next_fence
+        outer = deep[-1][1].containers
+        if not left_containers(fence.containers, outer):
+            closed = _pair_deep_fences([*deep, (i, fence._replace(containers=outer))])
+            closed_here = any(block.end == i + 1 for block in closed.values())
+            if closed_here and not _opens_block(lines, i, fence):
+                blocks.update(closed)
+                return True
+    blocks.update(_pair_deep_fences(deep))
+    return False
 
 
 def _pair_deep_fences(deep: list[tuple[int, Fence]]) -> dict[int, FencedBlock]:
@@ -343,15 +345,17 @@ def _find_closer_past_item(lines: list[str], block: FencedBlock) -> int | None:
     quotes = len(opener.containers)
     while quotes and opener.containers[quotes - 1].width is not None:
         quotes -= 1
-    column = re.sub(r"[^ >]", " ", opener.prefix.expandtabs(4))
+    column = re.sub(r"[^ >]", " ", _expand_tabs(opener.prefix))
     containers = opener.containers
     for i in range(block.end, len(lines)):
         containers, fence = read_line(lines[i], containers)
-        if containers[:quotes] != opener.containers[:quotes]:
+        if left_containers(containers, opener.containers[:quotes]):
             return None
-        if not fence or fence.char != opener.char or fence.length < opener.length:
+        # Not Fence.may_close: the closer's column and container are not the
+        # opener's own here, and a closer with an info string makes it open one
+        if not fence or not fence.fits(opener):
             continue
-        if fence.prefix.expandtabs(4) == column:
+        if _expand_tabs(fence.prefix) == column:
             in_new_item = not set(containers) <= set(opener.containers)
             opens = fence.info or (in_new_item and _opens_block(lines, i, fence))
             return None if opens else i
@@ -366,14 +370,14 @@ def _opens_block(lines: list[str], i: int, fence: Fence) -> bool:
     It opens one if a fence closes it in its container, and no fence of its
     character with an info string lies between: that one opens the block closed.
     """
-    block = _find_commonmark_end(lines, i, fence)
-    if not block.closed:
-        return False
-    for line in lines[i + 1 : block.end - 1]:
-        _, inner = read_line(line, fence.containers)
+    for k in range(i + 1, len(lines)):
+        step = _read_block_line(lines[k], fence)
+        if step != "content":
+            return step == "closer"
+        _, inner = read_line(lines[k], fence.containers)
         if inner and inner.info and inner.char == fence.char:
             return False
-    return True
+    return False
 
 
 def _find_commonmark_end(
@@ -381,18 +385,32 @@ def _find_commonmark_end(
 ) -> FencedBlock:
     """Find the closer in the opener's container, else that container's end."""
     for i in range(start_idx + 1, len(lines)):
-        text = _expand(lines[i])
-        matched, column = _match_containers(text, opener.containers)
-        if matched < len(opener.containers):
-            return FencedBlock(opener, i, closed=False)
-        marker = text[column:].lstrip(" ")
-        if (
-            len(text) - column - len(marker) <= _MAX_INDENT
-            and len(marker) >= opener.length
-            and not marker.strip(opener.char)
-        ):
+        step = _read_block_line(lines[i], opener)
+        if step == "closer":
             return FencedBlock(opener, i + 1, closed=True)
+        if step == "ended":
+            return FencedBlock(opener, i, closed=False)
     return FencedBlock(opener, len(lines), closed=False)
+
+
+def _read_block_line(line: str, opener: Fence) -> Literal["content", "closer", "ended"]:
+    """Tell what a line after the opener is: its closer, its content, or past it.
+
+    Not ``Fence.may_close``: the line is read as text against the containers the
+    opener's own continue, not as a fence that may open containers of its own.
+    """
+    text = _expand(line)
+    matched, column = _match_containers(text, opener.containers)
+    if matched < len(opener.containers):
+        return "ended"
+    marker = text[column:].lstrip(" ")
+    if (
+        len(text) - column - len(marker) <= _MAX_INDENT
+        and _fits(opener, marker[:1], len(marker))
+        and not marker.strip(opener.char)
+    ):
+        return "closer"
+    return "content"
 
 
 def read_line(
@@ -450,6 +468,13 @@ def read_line(
     )
 
 
+def left_containers(
+    containers: tuple[Container, ...], outer: tuple[Container, ...]
+) -> bool:
+    """Tell whether a container of outer has ended: containers lack it as a start."""
+    return containers[: len(outer)] != outer
+
+
 def _match_containers(text: str, containers: tuple[Container, ...]) -> tuple[int, int]:
     """Match a line against open containers, outermost first.
 
@@ -474,7 +499,12 @@ def _match_containers(text: str, containers: tuple[Container, ...]) -> tuple[int
 
 def _expand(line: str) -> str:
     """Expand a line's tabs so that an index is a column; drop trailing space."""
-    return line.expandtabs(4).rstrip()
+    return _expand_tabs(line).rstrip()
+
+
+def _expand_tabs(text: str) -> str:
+    """Expand text's tabs to four-column stops, so that an index is a column."""
+    return text.expandtabs(4)
 
 
 def _skip_spaces(text: str, column: int) -> int:
@@ -523,6 +553,18 @@ class Fence(NamedTuple):
     info: str | None
     deep: bool
 
+    def fits(self, opener: Fence) -> bool:
+        """Tell whether the fence has the opener's character and enough length."""
+        return _fits(opener, self.char, self.length)
+
+    def may_close(self, opener: Fence) -> bool:
+        """Tell whether the fence, if bare, could close the opener's block.
+
+        It must sit in the opener's own containers, indented up to three columns.
+        """
+        in_opener_containers = self.containers == opener.containers
+        return in_opener_containers and not self.deep and self.fits(opener)
+
 
 class FencedBlock(NamedTuple):
     """A fenced block: its opener, the index after it, whether a fence closed it."""
@@ -530,3 +572,8 @@ class FencedBlock(NamedTuple):
     opener: Fence
     end: int
     closed: bool
+
+
+def _fits(opener: Fence, char: str, length: int) -> bool:
+    """Tell whether a fence run of this character and length could close opener."""
+    return char == opener.char and length >= opener.length
