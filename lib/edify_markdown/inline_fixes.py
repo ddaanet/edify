@@ -235,7 +235,8 @@ def split_wrapped_spans(
 def _paragraphs(fence_state: list[tuple[str, bool]]) -> Iterator[list[str]]:
     """Group lines into runs a code span may wrap across.
 
-    A line of a fenced block is a run of its own.
+    A line a fix leaves as it is, in or at a fenced block or a deep fence line
+    of indented code, is a run of its own.
     """
     group: list[str] = []
     for line, fenced in fence_state:

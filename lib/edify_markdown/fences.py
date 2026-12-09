@@ -10,13 +10,29 @@ from typing import Final, Literal, NamedTuple
 
 
 def iter_fence_state(lines: list[str]) -> Iterator[tuple[str, bool]]:
-    """Yield each line with whether it opens, closes or lies inside a fenced block."""
+    """Yield each line with whether a fix must leave it as it is.
+
+    That is a line that opens, closes or lies inside a fenced block, and a deep
+    fence line that pairs with nothing and follows no paragraph text:
+    indented code, as CommonMark reads it. After a text line, a deep fence line
+    goes on with its paragraph, and stays a marker in prose to escape.
+    """
     blocks = find_fenced_blocks(lines)
+    containers: tuple[Container, ...] = ()
     end = 0
+    paragraph = False
     for i, line in enumerate(lines):
         if i in blocks:
             end = blocks[i].end
-        yield line, i < end
+            containers, _ = read_line(line, containers)
+        if i < end:
+            paragraph = False
+            yield line, True
+            continue
+        containers, fence = read_line(line, containers)
+        code = bool(fence and fence.deep) and not paragraph
+        paragraph = bool(line.strip()) and not code
+        yield line, code
 
 
 def find_fenced_blocks(

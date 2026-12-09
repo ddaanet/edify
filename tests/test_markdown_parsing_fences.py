@@ -216,7 +216,7 @@ def test_indented_fence_outside_a_list(lines: list[str], ends: dict[int, int]) -
 
 
 def test_indented_fence_does_not_pair_inside_a_later_block() -> None:
-    """A stray indented fence stays text, escaped as a marker in prose.
+    """A stray indented fence pairs with nothing: indented code, left as it is.
 
     The indented fence in the python docstring is that block's content, so
     the block stays protected and the lines after it are fixed.
@@ -239,9 +239,7 @@ def test_indented_fence_does_not_pair_inside_a_later_block() -> None:
         "✅ b\n",
     ]
     expected = [
-        *lines[:2],
-        "    `` ``` ``\n",
-        *lines[3:13],
+        *lines[:13],
         "- ✅ a\n",
         "- ✅ b\n",
     ]
@@ -484,3 +482,38 @@ def test_closed_deep_opener_draws_no_closer_into_its_item() -> None:
         "      ```\n",
     ]
     assert _block_ends(lines) == {2: 5}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- a\n\n      ```\n\nText.\n",
+        "- a\n\n      ```\n      ```yaml\nText.\n",
+    ],
+)
+def test_unpaired_deep_fence_line_after_a_blank_line_stays_unchanged(
+    text: str,
+) -> None:
+    """After a blank line, an unpaired deep fence line is indented code."""
+    lines = text.splitlines(keepends=True)
+    assert process_lines(lines) == lines
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("+ c\n      ```\n\n\n", "+ c\n      `` ``` ``\n\n\n"),
+        # The item's paragraph goes on lazily through Text:, so neither fence
+        # line follows a blank line and both are prose
+        (
+            "- Item:\n        ```\nText:\n        ```\n",
+            "- Item:\n        `` ``` ``\nText:\n        `` ``` ``\n",
+        ),
+    ],
+)
+def test_unpaired_deep_fence_line_after_text_is_escaped(
+    text: str, expected: str
+) -> None:
+    """After a text line, a deep fence line goes on with the paragraph."""
+    lines = text.splitlines(keepends=True)
+    assert "".join(process_lines(lines)) == expected
