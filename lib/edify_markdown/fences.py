@@ -84,21 +84,29 @@ def _pair_deep_fences(
 ) -> dict[int, FencedBlock]:
     """Pair the deep fences found between two blocks into blocks of their own.
 
-    A deep fence opens a block when a bare one closes it later in the same
-    container, behind the very same line prefix. So a fence pair indented by a
-    tab stays protected, and an unpaired `~~~~~~^^^` traceback line stays text.
-    A closer that under-indented content put outside the opener's item is read
-    in that item, as ``_read_past_item_ends`` says.
+    A deep fence opens a block when a bare one closes it later, behind the very
+    same line prefix. So a fence pair indented by a tab stays protected, and an
+    unpaired `~~~~~~^^^` traceback line stays text. A bare fence closes the
+    pending openers no longer than it that ``_containers_closed_by`` names. It
+    stays pending in turn, in its own container, and the outermost of the
+    blocks that overlap wins.
     """
     closers: dict[int, int] = {}
     # Openers still to close, shortest first, by what their closer must share
     pending: dict[tuple[Container | None, str, str], list[tuple[int, int]]] = {}
-    for i, fence in _read_past_item_ends(lines, deep):
-        container = fence.containers[-1] if fence.containers else None
-        openers = pending.setdefault((container, fence.prefix, fence.char), [])
-        while fence.info is None and openers and openers[0][0] <= fence.length:
-            closers[heappop(openers)[1]] = i
-        heappush(openers, (fence.length, i))
+    # Openers that follow a blank line, latest last
+    code: list[tuple[int, Fence]] = []
+    for i, fence in deep:
+        if fence.info is None:
+            code = [(k, opener) for k, opener in code if k not in closers]
+            for containers in _containers_closed_by(fence, code):
+                key = _pairing_key(fence._replace(containers=containers))
+                openers = pending.get(key, [])
+                while openers and openers[0][0] <= fence.length:
+                    closers[heappop(openers)[1]] = i
+        heappush(pending.setdefault(_pairing_key(fence), []), (fence.length, i))
+        if i > 0 and not lines[i - 1].strip():
+            code.append((i, fence))
 
     blocks: dict[int, FencedBlock] = {}
     end = 0
@@ -109,48 +117,40 @@ def _pair_deep_fences(
     return blocks
 
 
-def _read_past_item_ends(
-    lines: list[str], deep: list[tuple[int, Fence]]
-) -> Iterator[tuple[int, Fence]]:
-    """Read a bare deep fence in the item of the deep opener it may close.
+def _containers_closed_by(
+    bare: Fence, code: list[tuple[int, Fence]]
+) -> list[tuple[Container, ...]]:
+    """Tell in which containers a bare deep fence closes the openers it fits.
 
-    After a blank line, a deep fence is a line of indented code, not text going
-    on from a paragraph. Its content may be indented less than it, as a heredoc
-    body often is, and end its item: then the bare fence behind the opener's
-    very prefix, outside the item, is read inside it. Only the latest such
-    opener is a candidate. A bare fence closes, as ``_pair_deep_fences`` pairs
-    them, every opener in its container behind its prefix and no longer than
-    it, and those are candidates no more.
+    In its own, and in a list item it lies outside of when the latest pending
+    opener behind its prefix that follows a blank line sits there and it fits
+    that opener. After a blank line, a deep fence is a line of indented code,
+    not text going on from a paragraph. Its content may be indented less than
+    it, as a heredoc body often is, and end its item: then the bare fence
+    outside the item may close it.
     """
-    code: list[Fence] = []
-    for i, fence in deep:
-        if fence.info is None:
-            fence = _read_in_latest_item(code, fence)  # noqa: PLW2901
-            code = [opener for opener in code if not _closes(fence, opener)]
-        if i > 0 and not lines[i - 1].strip():
-            code.append(fence)
-        yield i, fence
-
-
-def _read_in_latest_item(code: list[Fence], bare: Fence) -> Fence:
-    """Read a bare fence in the containers of the latest opener it may close."""
-    for opener in reversed(code):
-        if (opener.prefix, opener.char) == (bare.prefix, bare.char):
-            if bare.fits(opener) and not left_containers(
-                opener.containers, bare.containers
-            ):
-                return bare._replace(containers=opener.containers)
-            return bare
-    return bare
-
-
-def _closes(bare: Fence, opener: Fence) -> bool:
-    """Tell whether ``_pair_deep_fences`` has the bare fence close the opener."""
-    return (
-        bare.containers[-1:] == opener.containers[-1:]
-        and (bare.prefix, bare.char) == (opener.prefix, opener.char)
-        and bare.fits(opener)
+    latest = next(
+        (
+            opener
+            for _, opener in reversed(code)
+            if (opener.prefix, opener.char) == (bare.prefix, bare.char)
+        ),
+        None,
     )
+    if (
+        latest
+        and bare.fits(latest)
+        and len(bare.containers) < len(latest.containers)
+        and not left_containers(latest.containers, bare.containers)
+    ):
+        return [bare.containers, latest.containers]
+    return [bare.containers]
+
+
+def _pairing_key(fence: Fence) -> tuple[Container | None, str, str]:
+    """Return what a closer must share with the fence: container, prefix, char."""
+    container = fence.containers[-1] if fence.containers else None
+    return container, fence.prefix, fence.char
 
 
 def find_block_end(lines: list[str], start_idx: int, opener: Fence) -> FencedBlock:

@@ -446,3 +446,41 @@ def test_deep_outer_fence_closed_with_an_inner_one_takes_no_later_closer() -> No
     )
     lines = text.splitlines(keepends=True)
     assert process_lines(lines) == lines
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # The inner closer follows a blank line, so it is a line of indented code
+        "- Item:\n\n      ```\n      x\n\n      ```\n\nText:\n"
+        "      ```yaml\n      y: ` z `\n      ```\n",
+        "- Item:\n\n      ```\n      x\n      ```\n\nText:\n"
+        "      ```yaml\n      y: ` z `\n      ```\n",
+    ],
+)
+def test_deep_closer_takes_the_pair_in_its_own_container_first(text: str) -> None:
+    """A bare deep fence closes an opener beside it before one in an ended item."""
+    lines = text.splitlines(keepends=True)
+    assert process_lines(lines) == lines
+
+
+def test_deep_closer_closes_an_ended_item_opener_and_one_beside_it() -> None:
+    """The outer block wins: an opener beside the closer is the item block's content."""
+    text = "- Item:\n\n      ```\nx\n      ```yaml\n      y: ` z `\n      ```\n"
+    lines = text.splitlines(keepends=True)
+    assert process_lines(lines) == lines
+
+
+def test_closed_deep_opener_draws_no_closer_into_its_item() -> None:
+    """A later opener in the item, not after a blank line, pairs within it only."""
+    lines = [
+        "- Item:\n",
+        "\n",
+        "      ```\n",
+        "      x\n",
+        "      ```\n",
+        "      ```yaml\n",
+        "x\n",
+        "      ```\n",
+    ]
+    assert _block_ends(lines) == {2: 5}
