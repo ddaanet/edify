@@ -17,7 +17,7 @@ It fixes:
 - Inline code with leading or trailing spaces, which is quoted so the space
   shows: `` `"a "` ``.
 - Backtick-fenced blocks with an info string (`python`, `bash`, `markdown`, ...)
-  that contain inner fences, which get four-backtick outer fences.
+  that contain inner fences, which get outer fences longer than the inner ones.
 - `**Label:**` runs, numbered-list spacing, lettered sub-items and dunder names
   in headings.
 

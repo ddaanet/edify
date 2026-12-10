@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from typing import Final
 
+from edify_markdown.fences import iter_fence_state
 from edify_markdown.inline_fixes import map_outside_wrapped, map_spans
 
 # Characters that indicate tree diagrams
@@ -344,7 +345,7 @@ def fix_backtick_spaces(lines: list[str]) -> list[str]:
 
     Skips a line with a backtick run next to a space: its spans may be mispaired.
     """
-    quoted = map_outside_wrapped(lines, _quote_spans)
+    quoted = map_outside_wrapped(list(iter_fence_state(lines)), _quote_spans)
     # Agents write \` inside a code span, which closes it early, so the prose after
     # it pairs up as spans. A run next to a space is the sign of such a line.
     return [

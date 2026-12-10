@@ -35,6 +35,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from edify_markdown.block_fixes import fix_markdown_code_blocks
+from edify_markdown.fences import Segment
 from edify_markdown.inline_fixes import (
     escape_inline_backticks,
     find_inline_code_spans,
@@ -48,7 +49,6 @@ from edify_markdown.list_fixes import (
     fix_warning_lines,
 )
 from edify_markdown.parsing import (
-    Segment,
     apply_fix_to_segments,
     flatten_segments,
     parse_segments,

@@ -78,12 +78,17 @@ escalating again.
 
 ## Writing the prompt
 
-A directive emitted for a subagent is self-contained: absolute paths, an
-explicit `cd "<dir>" &&` where the working directory matters, every `$VAR`
-resolved at emit time. A subagent shell inherits neither the environment nor the
-working directory. Bats tests with `set -e` and pre-set environment variables
-routinely mask a missing one; verify a directive by running it verbatim under
-`env -i` from an unrelated directory.
+A directive emitted for a subagent is self-contained: absolute paths, every
+`$VAR` resolved at emit time. A subagent shell does not inherit the environment.
+Bats tests with `set -e` and pre-set environment variables routinely mask a
+missing one; verify a directive by running it verbatim under `env -i` from an
+unrelated directory.
+
+Every Bash call in a subagent starts with `cd "<dir>" &&`: a bare call runs
+wherever the main session is at that moment. A command that relies on
+`sandbox.excludedCommands`, such as `just release`, takes the path unquoted and
+nothing else in the call, `cd <dir> && just release <bump>`, with the main
+session already in that directory. Otherwise the call stays sandboxed.
 
 The prompt to an agent that has the Skill tool opens with a load step, before
 the task: invoke the repository's recall skill against the task
@@ -152,7 +157,7 @@ the full JSONL conversation and overflows the context window.
   `Nothing was sent: the agent that spawned you is no longer running.`, or
   before naming an agent that dispatches.
 - `references/cc-nested-subagent-spawning.md`: read before handing a dispatching
-  skill to a delegate agent.
+  skill to a delegate agent, or stopping a delegate.
 - `references/cc-async-task-notification-quirks.md`: read before polling a
   running agent, or when a finished task notifies again.
 - `references/cc-bash-background-no-duration-cap.md`: read when a gate runs near

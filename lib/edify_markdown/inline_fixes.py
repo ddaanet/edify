@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterator
 from re import Match
 from typing import Final
 
-from edify_markdown.parsing import iter_fence_state, parse_fence, strip_quote
+from edify_markdown.fences import iter_fence_state, strip_quote
 
 
 def fix_dunder_references(line: str) -> str:
@@ -154,21 +154,23 @@ def escape_inline_backticks(lines: list[str]) -> list[str]:
       including spans wrapped across lines
     - Idempotent: won't re-escape already escaped backticks
     """
-    fence_state = iter_fence_state(lines)
-    escaped = map_outside_wrapped(lines, _escape_outside_spans)
+    fence_state = list(iter_fence_state(lines))
+    escaped = map_outside_wrapped(fence_state, _escape_outside_spans)
     return [
         line if fenced else new for (line, fenced), new in zip(fence_state, escaped)
     ]
 
 
-def map_outside_wrapped(lines: list[str], fn: Callable[[str], str]) -> list[str]:
+def map_outside_wrapped(
+    fence_state: list[tuple[str, bool]], fn: Callable[[str], str]
+) -> list[str]:
     """Apply fn to each line's text outside spans wrapped across lines.
 
-    fn must return "" for "".
+    fence_state is ``iter_fence_state`` of the lines. fn must return "" for "".
     """
     return [
         "".join(text if wrapped else fn(text) for text, wrapped in pieces)
-        for pieces in split_wrapped_spans(lines)
+        for pieces in split_wrapped_spans(fence_state)
     ]
 
 
@@ -194,7 +196,9 @@ def map_spans(
     return "".join(parts)
 
 
-def split_wrapped_spans(lines: list[str]) -> list[list[tuple[str, bool]]]:
+def split_wrapped_spans(
+    fence_state: list[tuple[str, bool]],
+) -> list[list[tuple[str, bool]]]:
     """Cut each line where a code span wrapped across lines starts or ends.
 
     Returns, per line, its pieces in order, each flagged True when it lies
@@ -203,7 +207,7 @@ def split_wrapped_spans(lines: list[str]) -> list[list[tuple[str, bool]]]:
     CommonMark rules.
     """
     pieces: list[list[tuple[str, bool]]] = []
-    for paragraph in _paragraphs(lines):
+    for paragraph in _paragraphs(fence_state):
         text = "".join(paragraph)
         if "`" not in text:
             pieces.extend([(line, False)] for line in paragraph)
@@ -228,14 +232,22 @@ def split_wrapped_spans(lines: list[str]) -> list[list[tuple[str, bool]]]:
     return pieces
 
 
-def _paragraphs(lines: list[str]) -> Iterator[list[str]]:
-    """Group lines into runs a code span may wrap across."""
+def _paragraphs(fence_state: list[tuple[str, bool]]) -> Iterator[list[str]]:
+    """Group lines into runs a code span may wrap across.
+
+    A line a fix leaves as it is, in or at a fenced block or a deep fence line
+    of indented code, is a run of its own.
+    """
     group: list[str] = []
-    for line in lines:
-        if group and _breaks_paragraph(group, line):
-            yield group
+    for line, fenced in fence_state:
+        if fenced or (group and _breaks_paragraph(group, line)):
+            if group:
+                yield group
             group = []
-        group.append(line)
+        if fenced:
+            yield [line]
+        else:
+            group.append(line)
     if group:
         yield group
 
@@ -249,8 +261,6 @@ def _breaks_paragraph(group: list[str], line: str) -> bool:
     """
     previous_depth, previous_content = strip_quote(group[-1])
     depth, content = strip_quote(line)
-    if parse_fence(group[-1]) or parse_fence(line):
-        return True
     if not previous_content.strip() or not content.strip():
         return True
     if _SINGLE_LINE_BLOCK.match(previous_content) or _INTERRUPTER.match(content):

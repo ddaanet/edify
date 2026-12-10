@@ -44,7 +44,8 @@ config-file key below):
 - `edify-count-tokens [--model haiku|sonnet|opus|ID] [--json] FILE...` counts
   input tokens with the Anthropic `count_tokens` endpoint. The key comes from
   `ANTHROPIC_API_KEY` or, on Python 3.11 or later, `[anthropic] api_key` in
-  `~/.config/edify/config.toml`.
+  `~/.config/edify/config.toml`. On macOS, move a key file the retired CLI left
+  in `~/Library/Application Support/edify/` there.
 
 ## Development
 
