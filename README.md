@@ -2,7 +2,7 @@
 
 A harness for Claude Code, installed as one plugin. edify has no code of its own: it depends on the plugins below, and each of them keeps its own repository and versions and can be installed alone.
 
-The idea: reliable memory lets lessons accumulate, and a lesson graduates according to its shape, not according to how often it is broken. A rule that triggers on a specific tool input or output becomes a hook. A rule that belongs to a moment no single tool call reveals becomes a skill whose description names that moment.
+The idea: reliable memory lets lessons accumulate, but the memory index is capped, so they move on. A lesson triggered by a tool's input or output becomes a hook. A lesson that no tool call triggers belongs to a moment, the task being executed, and becomes a skill whose description names that moment.
 
 ## Install
 

@@ -50,15 +50,19 @@ The members, in the order the README tells them:
 5. **Enforcement:** `prohibitions`, `sandbox-lies`, `onekeys`, `drill`, and
    `plugin-craft`, the toolkit for building this layer.
 
-**Thesis.** Reliable memory lets lessons accumulate, and a lesson graduates
-according to its shape, not according to how often it is broken. A hook-shaped
-rule triggers on a specific tool input or output, so it becomes a hook
-(`prohibitions`, `sandbox-lies`, `onekeys`). A moment-shaped rule belongs to a
-situation no single tool call reveals, so it becomes a skill whose description
-names the moment (`craft`, `drill`). Triggers are usually apparent from the
-first instances; a moment often takes several to identify, as `drill`'s dispatch
-rules and `craft`'s test discipline did. This is gitlore's graduation policy
-applied to the system itself.
+**Thesis.** Reliable memory lets lessons accumulate, and they move out of memory
+by a natural evolution:
+
+1. The memory index is capped, at 200 lines and a byte limit, so lessons cannot
+   all stay there.
+2. A lesson triggered by a tool's input or output goes to a hook, the mechanism
+   for injecting context there (`prohibitions`, `sandbox-lies`, `onekeys`).
+3. A lesson that no tool input or output triggers is triggered by a moment, the
+   task being executed. A skill is the mechanism for that (`craft`, `drill`).
+
+Triggers are usually apparent from the first instances; a moment often takes
+several to identify, as `drill`'s dispatch rules and `craft`'s test discipline
+did.
 
 ## 4. Design decisions
 
