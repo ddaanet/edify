@@ -56,7 +56,7 @@ by a natural evolution:
 1. The memory index is capped, at 200 lines and a byte limit, so lessons cannot
    all stay there.
 2. A lesson triggered by a tool's input or output goes to a hook, the mechanism
-   for injecting context there (`prohibitions`, `sandbox-lies`, `onekeys`).
+   for injecting context there (`prohibitions`, `sandbox-lies`).
 3. A lesson that no tool input or output triggers is triggered by a moment, the
    task being executed. A skill is the mechanism for that (`craft`, `drill`).
 
