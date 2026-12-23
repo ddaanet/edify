@@ -47,8 +47,8 @@ The skills that used to ship as `edify` are now in `drill`, so `/edify:release` 
 Updating `edify` now installs the whole set above, including plugins that add hooks. If you only want the former skills:
 
 ```sh
-claude plugin install drill@ddaanet
 claude plugin uninstall edify@ddaanet --prune
+claude plugin install drill@ddaanet
 ```
 
 If you use `ddaa-handoff` or `ddaa-passation`, disable it: run either that or `handoff`, not both.
