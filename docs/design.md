@@ -82,19 +82,20 @@ applied to the system itself.
   Anthropic directory, and a directory-friendly name buys nothing.
 - **D-6: Existing `edify` installs receive the bundle.** A user who installed the
   discipline skills under this name gets every member on update, hooks included,
-  and the skills move to `drill:`. The README and the first release note say so.
+  and the skills move to `drill:`. The README says so, and
+  so must the first release note.
   The marketplace `renames` map cannot redirect `edify` to `drill` while `edify`
   stays listed (not probed against Claude Code).
 - **D-7: Versions start at 0.7.0**, above every version published under the name
   `edify`.
 - **D-8: No version constraints on members.** Pins are ceremony here; the bundle
   tracks the latest.
-  - **Reopen-if** a member release breaks the bundle.
 
 ### Limitations
 
-- A dependency added to `edify` reaches a user only after `claude plugin update
-  edify` and `/reload-plugins`.
+- A dependency added to `edify` reaches a user through marketplace auto-update
+  where that is on (Claude Code 2.1.319 or later), otherwise only after `claude
+  plugin update edify` and `/reload-plugins`.
 - Uninstalling `edify` removes the members it pulled in only with `--prune`.
 
 ### Non-goals
