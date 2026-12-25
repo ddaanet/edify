@@ -1,0 +1,23 @@
+{
+  "name": "edify",
+  "version": "0.7.0",
+  "description": "A Claude Code harness: session continuity, versioned shared memory, writing and scripting guidance, and hooks and skills that enforce what was learned",
+  "author": {
+    "name": "David Allouche",
+    "email": "david@ddaa.net"
+  },
+  "repository": "https://github.com/ddaanet/edify",
+  "license": "MIT",
+  "dependencies": [
+    "drill",
+    "handoff",
+    "gitlore",
+    "craft",
+    "shell-scripting",
+    "prohibitions",
+    "sandbox-lies",
+    "plugin-craft",
+    "onekeys",
+    "ghmem"
+  ]
+}
