@@ -1,5 +1,8 @@
 {
   "enabledPlugins": {
     "plugin-rig@ddaanet": true
+  },
+  "gitlore": {
+    "enabled": true
   }
 }

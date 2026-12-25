@@ -1,0 +1,3 @@
+[submodule "gitlore-memory"]
+	path = memory
+	url = https://github.com/ddaanet/edify-memory.git
