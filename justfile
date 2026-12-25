@@ -1,7 +1,7 @@
 import 'plugin-dev/release.just'
 
 # Checks that run before every commit.
-precommit:
+precommit: check-refs check-size check-frontmatter check-modes
     jq . .claude-plugin/plugin.json > /dev/null
 
 # Checks that run before a release. Add slow or paid checks here.
